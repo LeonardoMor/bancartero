@@ -1,0 +1,28 @@
+# Never use the checkout as a mailbox or a secret store.
+.env
+.env.*
+/config.toml
+/secrets/
+/private/
+/data/
+*.eml
+*.mbox
+*.sqlite*
+*.db
+*.db-*
+*.log
+*.key
+*.pem
+
+# Python development
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
