@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bancartero offline event v1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "trust": {
+      "const": "unverified"
+    },
+    "template": {
+      "const": "bac.card.v1"
+    },
+    "bank": {
+      "const": "BAC"
+    },
+    "status": {
+      "enum": [
+        "parsed",
+        "needs_review",
+        "ignored"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "event_id",
+    "trust",
+    "template",
+    "bank",
+    "status"
+  ],
+  "unevaluatedProperties": false,
+  "if": {
+    "properties": {
+      "status": {
+        "const": "parsed"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "kind": {
+        "const": "card_purchase"
+      },
+      "direction": {
+        "const": "debit"
+      },
+      "currency": {
+        "enum": [
+          "CRC",
+          "USD"
+        ]
+      },
+      "amount": {
+        "type": "string",
+        "pattern": "^(?!0\\.00$)(0|[1-9][0-9]*)\\.[0-9]{2}$"
+      },
+      "instrument_last4": {
+        "type": "string",
+        "pattern": "^[0-9]{4}$"
+      },
+      "occurred_at": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?-06:00$"
+      },
+      "merchant": {
+        "type": "string",
+        "minLength": 1
+      },
+      "reference": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "kind",
+      "direction",
+      "currency",
+      "amount",
+      "instrument_last4",
+      "occurred_at",
+      "merchant"
+    ]
+  },
+  "else": {
+    "properties": {
+      "reason": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      }
+    },
+    "required": [
+      "reason"
+    ]
+  }
+}

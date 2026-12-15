@@ -2,11 +2,38 @@
 
 Turn Costa Rican bank notification emails into structured transaction events, without giving an automation tool your mailbox or bank login.
 
-**Status: design.** No image is published and no bank format is certified yet. See the [implementation plan](docs/implementation-plan.md) for milestones and acceptance tests.
+**Offline preview.** Bancartero (*banco* + *cartero*) reads a single BAC Credomatic purchase notice from standard input. It does not connect to a mailbox, authenticate a sender, make a booking or require an AI model. No image is published. The [implementation plan](docs/implementation-plan.md) covers future IMAP monitoring, Promerica and event delivery.
 
-Bancartero (*banco* + *cartero*) will run as a self-hosted Python service. Use the same Docker image to parse a message offline or watch a mailbox over IMAP. The reader reports what the bank said; the receiving application decides how to book it. A card authorization is not proof of settlement.
+## Try a synthetic notice
 
-The first targets are BAC Credomatic and Promerica. The project will adapt selected parsing logic from [Movo](https://github.com/jbrown230/Movo) and contribute new formats where practical. No YNAB account, Hermes installation or language model will be required.
+From the repository root, build locally and run without a network or writable filesystem:
+
+```sh
+docker buildx build --load -t bancartero:test .
+docker run --rm -i --network none --read-only bancartero:test parse < tests/fixtures/bac/purchase.mime
+```
+
+Expect a `parsed` event for `Example Market`, `12450.00` CRC. Each output line is a [v1 JSON event](schema/event-v1.json). Identical input bytes and row position produce the same ID. Distinct emails about the same purchase can have different IDs. Never treat those IDs as proof of distinct bank transactions.
+
+- `parsed`: extracted purchase details, **not** verified settlement. Money is a decimal string. All offline events have `trust: unverified`; do not use them for automatic writes.
+- `needs_review`: unknown layout, conflicting evidence or an incomplete purchase. Do not guess missing fields.
+- `ignored`: recognized non-purchase outcome such as a decline.
+
+Exit `0` means the message was processed, including review outcomes. Unrelated senders produce no events. Exit `1` means the message was invalid or unsupported; `2` indicates bad arguments. Size limit: 1 MiB. Keep stdout private: it may contain financial details.
+
+## Development
+
+Use Python 3.14 and uv. The runtime uses only the standard library.
+
+```sh
+uv sync --locked --dev
+uv run --locked pytest -q
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked mypy src tests
+```
+
+See [format coverage](docs/formats.md) and the [MIT attribution for Movo](THIRD_PARTY_NOTICES).
 
 **Privacy:** Never submit real bank emails, screenshots, headers, account data or credentials in issues, commits or test fixtures. Reconstruct the relevant layout using fictitious data.
 
