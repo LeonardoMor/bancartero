@@ -1,0 +1,16 @@
+From: NotificacionBAC@baccredomatic.cr
+To: reader@example.invalid
+Subject: =?utf-8?q?Notificaci=C3=B3n_de_Transacci=C3=B3n?=
+Message-ID: <synthetic-bac-001@example.invalid>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Comercio: Example Market
+Ciudad y país: Alajuela, Costa Rica
+Fecha: Oct 14, 2026, 17:22:00
+AMEX: ***********0000
+Autorización: 000001
+Referencia: 00012345
+Tipo de Transacción: COMPRA
+Monto: CRC 12,450.00
