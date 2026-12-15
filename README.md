@@ -21,6 +21,10 @@ Expect a `parsed` event for `Example Market`, `12450.00` CRC. Each output line i
 
 Exit `0` means the message was processed, including review outcomes. Unrelated senders produce no events. Exit `1` means the message was invalid or unsupported; `2` indicates bad arguments. Size limit: 1 MiB. Keep stdout private: it may contain financial details.
 
+## Bank modules
+
+Run `docker run --rm --network none --read-only bancartero:test banks` to list the templates bundled in your image. See [Contributing a parser](CONTRIBUTING.md) for a working two-template example. Adding a bank means adding a package and rebuilding the image, not installing code from email or a plugin server.
+
 ## Development
 
 Use Python 3.14 and uv. The runtime uses only the standard library.
@@ -30,7 +34,7 @@ uv sync --locked --dev
 uv run --locked pytest -q
 uv run --locked ruff check .
 uv run --locked ruff format --check .
-uv run --locked mypy src tests
+uv run --locked mypy src tests examples
 ```
 
 See [format coverage](docs/formats.md) and the [MIT attribution for Movo](THIRD_PARTY_NOTICES).

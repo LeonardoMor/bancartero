@@ -4,3 +4,4 @@
 !schema/event-v1.json
 !src/bancartero/*.py
 !src/bancartero/banks/*.py
+!src/bancartero/banks/*/*.py

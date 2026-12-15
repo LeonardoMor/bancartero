@@ -2,9 +2,11 @@
 
 from hashlib import sha256
 
+from .banks import Bank, Template
+
 
 def events(
-    raw: bytes, alternatives: list[list[dict[str, str]]], *, bank: str = "BAC"
+    raw: bytes, alternatives: list[list[dict[str, str]]], bank: Bank, template: Template | None
 ) -> list[dict[str, str | int]]:
     rows, *others = alternatives
     conflict = {"status": "needs_review", "reason": "conflicting_bodies"}
@@ -27,11 +29,12 @@ def events(
             **{key: value for key, value in row.items() if not key.startswith("_")},
             "schema_version": 1,
             "trust": "unverified",
-            "template": f"{bank.lower()}.card.v1",
-            "bank": bank,
+            "template": template.id if template else bank.review_id,
+            "bank": bank.name,
             "event_id": identity.hexdigest(),
         }
         if row["status"] == "parsed":
-            event.update(kind="card_purchase", direction="debit")
+            assert template is not None
+            event.update(kind=template.kind, direction=template.direction)
         results.append(event)
     return results

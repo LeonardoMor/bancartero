@@ -1,6 +1,6 @@
 # Bancartero implementation plan
 
-**Status:** planned, not implemented. **Release policy:** keep source and images private until the owner reviews the first release. **License:** MIT. **Distribution:** one Docker image on GHCR, including the CLI. No host installer, AUR recipe, npm or PyPI distribution.
+**Status:** offline preview; monitoring, delivery and release are planned. **Release policy:** keep source and images private until the owner reviews the first release. **License:** MIT. **Distribution:** one Docker image on GHCR, including the CLI. No host installer, AUR recipe, npm or PyPI distribution.
 
 ## Purpose and limits
 
@@ -44,7 +44,7 @@ Work in order. For every behavior, commit the smallest reproducible failing test
 
 - [x] Add `pyproject.toml`, `uv.lock`, `src/bancartero/__main__.py`, `events.py` and `schema/event-v1.json`. Define CLI exit codes and separate diagnostics on stderr from JSON on stdout. Test schema validation and exact serialized values in `tests/test_events.py`.
 - [x] Build synthetic plain-text and HTML cases under `tests/fixtures/bac/`. Generate MIME from fictional content in tests, not exported mail. Cover folded headers, quoted-printable, charsets, duplicate text/HTML alternatives, malformed and oversized input. Implement bounded decoding in `src/bancartero/mail.py`.
-- [x] Port the BAC purchase template into `src/bancartero/banks/bac.py` from [Movo's pinned parser tree](https://github.com/jbrown230/Movo/tree/4352efcd7063722c6ae268f5d2318bd62d28ec61/web/src/domain/emailParser). Include the complete [upstream MIT notice](https://github.com/jbrown230/Movo/blob/4352efcd7063722c6ae268f5d2318bd62d28ec61/LICENSE) in `THIRD_PARTY_NOTICES` with the first derivative code and copy it into the image. Track source files and intentional differences. Do not import the application or its user data.
+- [x] Port the BAC purchase template into `src/bancartero/banks/bac/card.py` from [Movo's pinned parser tree](https://github.com/jbrown230/Movo/tree/4352efcd7063722c6ae268f5d2318bd62d28ec61/web/src/domain/emailParser). Include the complete [upstream MIT notice](https://github.com/jbrown230/Movo/blob/4352efcd7063722c6ae268f5d2318bd62d28ec61/LICENSE) in `THIRD_PARTY_NOTICES` with the first derivative code and copy it into the image. Track source files and intentional differences. Do not import the application or its user data.
 - [x] Compare known safe fixture outputs with upstream. Test both currencies, local midnight, separator variants, a declined purchase, missing date, conflicting amounts and missing currency in `tests/banks/test_bac.py`. Validate every item; never stop at the first approved row.
 - [x] Run read-only CI on pull requests and pushes to `master` after M1. Keep image publication separate.
 
@@ -52,8 +52,8 @@ Work in order. For every behavior, commit the smallest reproducible failing test
 
 ### M2 — Promerica and format coverage
 
-- [ ] Obtain permission before inspecting any private samples. Identify a real Promerica layout outside Git, reconstruct it with fictitious fields and test variants in `tests/banks/test_promerica.py`. If that evidence is unavailable, mark the format blocked and continue independent work. Do not infer support from another issuer.
-- [ ] Implement `src/bancartero/banks/promerica.py` independently of delivery, with positive and negative fixtures. Keep extraction logic and cases portable for a possible separate upstream contribution. No upstream PR without review.
+- [x] Obtain permission before inspecting any private samples. Identify a real Promerica layout outside Git, reconstruct it with fictitious fields and test variants in `tests/banks/test_promerica.py`. If that evidence is unavailable, mark the format blocked and continue independent work. Do not infer support from another issuer.
+- [x] Implement `src/bancartero/banks/promerica/card.py` independently of delivery, with positive and negative fixtures. Keep extraction logic and cases portable for a possible separate upstream contribution. No upstream PR without review.
 - [ ] Next priorities: BAC SINPE; Banco Nacional card vouchers; Davivienda account, card and transfer alerts. Then evaluate BCR, Banco Popular and Wink by format. Test credit vs debit, self-transfers with incomplete counterpart data, reversals, multiple items per message and legitimate equal-value transactions. Never treat demo-only layouts as real support.
 - [ ] Maintain `docs/formats.md`: bank, notice type, direction, currencies, test provenance, validation status and known gaps.
 

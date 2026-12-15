@@ -8,6 +8,8 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from unicodedata import normalize
 
+from bancartero.banks import Template
+
 _LABEL = re.compile(
     r"(comercio|ciudad\s+y\s+pa[ií]s|fecha|amex|visa|mastercard|autorizaci[oó]n|"
     r"referencia|tipo\s+de\s+transacci[oó]n|monto|estado)\s*:",
@@ -177,3 +179,13 @@ def parse_cards(text: str) -> list[dict[str, str]]:
         if results[i]["status"] == "parsed":
             results[i] = {"status": "needs_review", "reason": "invalid_purchase"}
     return results
+
+
+TEMPLATE = Template(
+    id="bac.card.v1",
+    parse=parse_cards,
+    kind="card_purchase",
+    direction="debit",
+    shape="offset_card",
+    can_ignore=True,
+)

@@ -1,0 +1,42 @@
+# Add a bank or notice format
+
+Start with [the fictional bank](examples/demo/). It has two notices from the same sender so you can see how to distinguish formats without editing the CLI. The example lives outside the runtime package and is not shipped in the image.
+
+**Never send real mail, screenshots, headers, identifiers or credentials**, even in a private issue. Reconstruct the layout with invented values. Use `.invalid` for fictional addresses. If you are contributing on behalf of a bank, share only material you have permission to publish.
+
+## What belongs where?
+
+- **Bank package** (`src/bancartero/banks/<slug>/`): the namespace. Its `__init__.py` identifies the bank, the exact sender addresses it claims and the templates it supports. A sender selects candidates; it does not prove authenticity.
+- **Template module** (for example `card.py`): how to recognize this layout, what the notice means, and why a specific message is incomplete, contradictory or not a transaction. A new layout at an existing bank belongs beside its siblings. Do not duplicate a parser for a cosmetic change.
+- **Core**: message decoding, routing, reconciliation of plain text and HTML, event IDs and output. Never add a bank-specific branch here. A genuinely new event kind needs a contract discussion before implementation.
+
+## Try it, then add your own
+
+From the repository root, run `uv sync --locked --dev`, then:
+
+```sh
+uv run --locked pytest -q tests/test_registry.py
+PYTHONPATH=src uv run --locked python -m bancartero banks
+```
+
+The tests add `examples/` to the discovery path for the demo cases only. Both messages use `notify@demo.invalid` and the subject `Purchase`. The first parser recognizes a sentence with an offset timestamp, the second a pipe-separated receipt with a local time. See [the input messages and expected outcomes](tests/test_registry.py).
+
+1. Copy `examples/demo/` to `src/bancartero/banks/<slug>/` using a unique lowercase Python package name. Keep only the modules you need. For an existing bank, add a module and include its `TEMPLATE` in the local `BANK.templates` tuple instead.
+2. Set `Bank.name` to a unique display name and `senders` to exact lowercase addresses not claimed by any other bank. Each `Template.id` must start with the directory name, for example `example.purchase.v1`. Reserve `review` for the router. Declare `kind`, `direction` and the output `shape`. Use `subject` only for an exact subject match, and `can_ignore=True` only for parsers that explicitly recognize ignored outcomes.
+3. Implement `parse(text)` for one decoded body. Return `[]` for no match. Return one dictionary per recognized row. For `parsed`, supply the fields for the chosen shape. For `needs_review` or `ignored`, give a short machine-readable `reason` instead of financial fields. Two matching templates mean `ambiguous_template`, not first match wins. Disagreeing MIME representations must never become two purchases.
+4. Regenerate the checked-in contract after changing registrations. Do not edit the generated JSON by hand:
+
+```sh
+PYTHONPATH=src uv run --locked python -m bancartero schema > schema/event-v1.json
+```
+
+Both current shapes require a positive two-decimal amount string, currency, merchant and four-digit `instrument_last4`. `offset_card` requires `occurred_at` with `-06:00` and accepts CRC or USD. `local_receipt` requires CRC, a ten-digit reference and minute-resolution `local_time` without an offset. See [the schema builder](src/bancartero/schema.py). Neither shape is a generic transfer contract.
+
+## Test before opening a PR
+
+1. Write a fictional success case and check the exact output, including currency, direction, date precision and reference. Include a lookalike from another template and an unrelated sender.
+2. Test missing fields, conflicting amounts, declined or reversed transactions, and disagreements between plain text and HTML. Uncertain evidence must not produce a purchase. Do not guess a time zone, substitute a delivery date, convert currency or round a float.
+3. Run the [development checks](README.md#development) and rebuild the image. Check `banks` and run a synthetic message through `parse` with networking disabled.
+4. Document coverage and limitations in [formats.md](docs/formats.md). Start the module with a short provenance comment. For adapted code, pin the source revision and preserve the required license notices.
+
+Modules are reviewed Python code bundled at build time. Keep them deterministic and offline: no network calls, file writes, mailbox access, attachment execution, logging message bodies or fetching links. Do not install plugins at runtime.

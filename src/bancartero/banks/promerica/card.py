@@ -6,6 +6,8 @@
 import re
 from datetime import datetime
 
+from bancartero.banks import Template
+
 _MONTHS: list[str] = [
     "ene",
     "feb",
@@ -142,3 +144,13 @@ def parse_receipt(text: str) -> list[dict[str, str]]:
             "local_time": local.isoformat(timespec="minutes"),
         }
     ]
+
+
+TEMPLATE = Template(
+    id="promerica.card.v1",
+    parse=parse_receipt,
+    kind="card_purchase",
+    direction="debit",
+    shape="local_receipt",
+    subject=SUBJECT,
+)
