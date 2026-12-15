@@ -3,11 +3,12 @@
 import argparse
 import json
 import sys
+from email import policy
 from email.parser import BytesHeaderParser
 from email.utils import getaddresses
 
+from .banks import promerica
 from .banks.bac import parse_cards
-from .banks.promerica import parse_receipt
 from .events import events
 from .mail import MAX_BYTES, bodies
 
@@ -26,7 +27,12 @@ def parse(raw: bytes) -> list[dict[str, str | int]]:
         return []
     sender = senders[0][1].lower()
     if sender == "info@promerica.fi.cr":
-        return events(raw, [parse_receipt(text) for text in texts], bank="Promerica")
+        subjects = (
+            BytesHeaderParser(policy=policy.default).parsebytes(raw).get_all("Subject", [])
+        )
+        if subjects != [promerica.SUBJECT]:
+            return events(raw, [[]], bank="Promerica")
+        return events(raw, [promerica.parse_receipt(text) for text in texts], bank="Promerica")
     if sender not in BAC_SENDERS:
         return []
     return events(raw, [parse_cards(text) for text in texts])

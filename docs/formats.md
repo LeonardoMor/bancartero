@@ -13,11 +13,11 @@ Coverage is based on synthetic MIME, not an audit of a customer's mailbox. The B
 - Keep declines out of spending. A refund, reversal, ambiguous layout or unsupported transaction type is not an ordinary purchase.
 - Output each row, not just the first purchase. Compare decoded MIME alternatives rather than booking both versions. Conflicting readings require review.
 
-## Promerica — successful card receipt (review only)
+## Promerica — CRC card purchase
 
 `promerica.card.v1` is an independent implementation checked against one authorized HTML layout. Tests reconstruct the layout with fictional values. The claimed sender `info@promerica.fi.cr` is a routing hint only. The supported layout has a single CRC amount, a masked card, numeric authorization and reference, a merchant and a Spanish date with minute precision.
 
-Success does not establish direction, settlement or a time zone. `needs_review` with `unknown_direction` preserves the receipt fields, including `local_time` without an offset. There is no `kind` or `direction`. Unsupported `Monto` currencies, duplicate receipts and detected conflicts suppress receipt fields. Extra amounts are checked heuristically: unfamiliar three-letter codes with whole amounts are checked on standalone lines, not arbitrary prose. No automatic booking.
+The exact subject `Tu transacción fue procesada ¡Revisá tu comprobante!`, success heading, detail introduction and ordered receipt fields must match. This template is classified as an outgoing purchase (`parsed`, `card_purchase`, `debit`), not because the notice explicitly states direction. The amount stays positive. `local_time` preserves minute precision without assuming an offset. A refund using the identical template with no distinguishing wording could be misclassified. Other subjects and layouts require review. Unsupported `Monto` currencies, duplicate receipts and detected conflicts suppress receipt fields. Extra amounts are checked heuristically: unfamiliar three-letter codes with whole amounts are checked on standalone lines, not arbitrary prose. No automatic booking.
 
 ## Not supported yet
 
