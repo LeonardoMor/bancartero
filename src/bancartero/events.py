@@ -31,7 +31,7 @@ def events(
             "bank": bank,
             "event_id": identity.hexdigest(),
         }
-        if bank == "BAC" and row["status"] == "parsed":
+        if row["status"] == "parsed":
             event.update(kind="card_purchase", direction="debit")
         results.append(event)
     return results

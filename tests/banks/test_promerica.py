@@ -12,12 +12,12 @@ SCHEMA = Draft202012Validator(json.loads(Path("schema/event-v1.json").read_text(
 def receipt(html: str) -> EmailMessage:
     message = EmailMessage()
     message["From"] = "Banco Promerica <info@promerica.fi.cr>"
-    message["Subject"] = "Comprobante de ejemplo"
+    message["Subject"] = "Tu transacción fue procesada ¡Revisá tu comprobante!"
     message.set_content(html, subtype="html", cte="base64")
     return message
 
 
-def test_receipt_does_not_establish_direction() -> None:
+def test_exact_receipt_is_an_outgoing_purchase() -> None:
     from bancartero.__main__ import parse
 
     raw = receipt(HTML).as_bytes()
@@ -30,8 +30,9 @@ def test_receipt_does_not_establish_direction() -> None:
         "trust": "unverified",
         "bank": "Promerica",
         "template": "promerica.card.v1",
-        "status": "needs_review",
-        "reason": "unknown_direction",
+        "status": "parsed",
+        "kind": "card_purchase",
+        "direction": "debit",
         "amount": "123456.78",
         "currency": "CRC",
         "instrument_last4": "0000",
@@ -40,8 +41,11 @@ def test_receipt_does_not_establish_direction() -> None:
         "local_time": "2024-02-29T00:07",
     }
     for change in (
-        {"direction": "debit"},
-        {"status": "parsed"},
+        {"direction": "credit"},
+        {"status": "needs_review"},
+        {"currency": "USD"},
+        {"kind": "transfer"},
+        {"occurred_at": "2024-02-29T00:07-06:00"},
         {"bank": "BAC"},
         {"amount": "0.00"},
         {"reason": "unknown_template"},
@@ -70,6 +74,8 @@ def test_receipt_does_not_establish_direction() -> None:
         ("Mercado Ejemplo", "REVERSo"),
         ("<table>", "<p>ANULADA</p><table>"),
         ("Monto", "Saldo"),
+        ("Te compartimos el detalle:", "Detalle de movimiento"),
+        ("<table>", "<p>Otra operación</p><table>"),
         ("456.78</p>", "456.78</p><p>CRC: 222.00</p>"),
         ("456.78</p>", "456.78</p><p>USD: 8.00</p>"),
         ("</p>\n<table>", "</p><p>Monto</p><table>"),
@@ -113,6 +119,34 @@ def test_unsupported_layout_has_no_receipt_fields(old: str, new: str) -> None:
         "Transacción fallida",
         "Compra cancelada",
         "Pago negado",
+        "Reembolso",
+        "Reversión",
+        "Devolución",
+        "Aviso de ingreso",
+        "Movimiento de entrada",
+        "Movimiento entrante",
+        "Dinero recibido",
+        "Una devolución",
+        "Abono a su tarjeta",
+        "Crédito recibido",
+        "Nota de crédito",
+        "Transferencia",
+        "Retiro",
+        "Reintegro",
+        "Pendiente",
+        "Monto acreditado",
+        "Tipo de transacción: Crédito",
+        "Tipo de movimiento: Crédito",
+        "Tipo de movimiento: Ingreso",
+        "Campo desconocido: Otro",
+        "Tel: 25000000 | Operación: Otra",
+        "Aviso de CREDITO a su tarjeta de crédito",
+        "Crédito",
+        "Estado: En revisión",
+        "Dirección: entrada",
+        "Pago de tarjeta",
+        "Monto: 800",
+        "Transacción: ingreso",
         "Transacción sin éxito",
     ],
 )
@@ -126,13 +160,46 @@ def test_conflicting_evidence_suppresses_receipt(extra: str) -> None:
     assert fields.isdisjoint(item)
 
 
+@pytest.mark.parametrize(
+    "subject",
+    [None, "Aviso de crédito", "Re: Tu transacción fue procesada ¡Revisá tu comprobante!"],
+)
+def test_wrong_subject_is_not_a_purchase(subject: str | None) -> None:
+    from bancartero.__main__ import parse
+
+    msg = receipt(HTML)
+    del msg["Subject"]
+    if subject is not None:
+        msg["Subject"] = subject
+    [item] = parse(msg.as_bytes())
+    SCHEMA.validate(item)
+    assert item["status"] == "needs_review" and "direction" not in item and "amount" not in item
+
+
 def test_footer_is_not_another_amount() -> None:
     from bancartero.__main__ import parse
 
     footer = "<p>Si no realizó esta transacción, llame al Tel: 2500-0000 o Fax 2500-0001.</p>"
     footer += "<p>feb 2024</p><p>Tel: 25000000</p><p>Fax: 2500-0001</p>"
+    footer += "<p>Descargá nuestra nueva App: Promerica Móvil</p>"
     [item] = parse(receipt(HTML + footer).as_bytes())
     assert item["amount"] == "123456.78"
+
+
+@pytest.mark.parametrize(
+    "cards",
+    [
+        "tarjeta de débito y crédito",
+        "tarjetas de débito y crédito",
+        "tarjeta de débito o crédito",
+        "tarjeta de crédito",
+    ],
+)
+def test_generic_card_footer_is_not_a_credit(cards: str) -> None:
+    from bancartero.__main__ import parse
+
+    [item] = parse(receipt(HTML + f"<p>Consultas sobre {cards}.</p>").as_bytes())
+    assert item["direction"] == "debit"
 
 
 def test_multiple_receipts_are_ambiguous() -> None:

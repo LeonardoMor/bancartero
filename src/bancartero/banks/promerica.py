@@ -1,4 +1,4 @@
-"""Offline Promerica card receipt. Success alone does not imply a debit."""
+"""Classify the recognized Promerica CRC card receipt as an outgoing purchase."""
 
 # Original Bancartero parser, independently written from an observed receipt layout.
 # Synthetic example: tests/fixtures/promerica/card.html
@@ -20,6 +20,7 @@ _MONTHS: list[str] = [
     "nov",
     "dic",
 ]
+SUBJECT = "Tu transacción fue procesada ¡Revisá tu comprobante!"
 _HEADING = "¡Tu transacción fue realizada con éxito!"
 _LABELS = (
     "Comercio",
@@ -38,7 +39,30 @@ def parse_receipt(text: str) -> list[dict[str, str]]:
         return []
     end = lines.index("Monto")
     start = end - len(_LABELS)
-    if start <= lines.index(_HEADING) or end + 1 >= len(lines):
+    if start != lines.index(_HEADING) + 2 or end + 1 >= len(lines):
+        return []
+    if lines[start - 1] != "Te compartimos el detalle:":
+        return []
+    # Extra transaction fields mean this is not the recognized purchase layout.
+    for line in lines[: start - 2] + lines[end + 2 :]:
+        if line == "Descargá nuestra nueva App: Promerica Móvil":
+            continue
+        if ":" in re.sub(r"\b(?:tel|fax)\s*:", "", line, flags=re.IGNORECASE):
+            return []
+        if re.match(
+            r"(?:tipo de transacci[oó]n|estado|direcci[oó]n|monto|transacci[oó]n"
+            r"|pago de tarjeta)\b",
+            line,
+            re.IGNORECASE,
+        ):
+            return []
+    footer = re.sub(
+        r"\btarjetas? de (?:d[eé]bito [yo] )?cr[eé]dito\b",
+        "",
+        "\n".join(lines[end + 2 :]),
+        flags=re.IGNORECASE,
+    )
+    if re.search(r"\bcr[eé]ditos?\b", "\n".join(lines[: end + 2] + [footer]), re.IGNORECASE):
         return []
     outside = lines[: end + 1] + lines[end + 2 :]
     number = r"[0-9]+(?:[., ][0-9]+)*"
@@ -62,6 +86,9 @@ def parse_receipt(text: str) -> list[dict[str, str]]:
         return []
     if re.search(
         r"\b(?:rechaz|deneg|negad|declin|revers|anul|devolu|reembols|refund|cancelad|fallid"
+        r"|abon[oa]|acredit|reintegro|transferencia|retiro|dep[oó]sito"
+        r"|ingreso|entrada|entrante|recibid[oa]|recibiste|cr[eé]dito aplicado"
+        r"|cashback|contracargo|pendiente"
         r"|sin\s+[ée]xito|no\s+(?:autoriz|aprobad|realizad|procesad|completad|exitos"
         r"|(?:fue|ha sido|se(?: pudo)?)\s+(?:autoriz|aprob|realiz|proces|complet|exitos)))",
         text,
@@ -103,8 +130,7 @@ def parse_receipt(text: str) -> list[dict[str, str]]:
         return []
     return [
         {
-            "status": "needs_review",
-            "reason": "unknown_direction",
+            "status": "parsed",
             "amount": money[1].replace(",", ""),
             "currency": "CRC",
             "merchant": merchant,
