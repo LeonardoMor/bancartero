@@ -24,7 +24,7 @@ jobs:
       - run: uv sync --locked --dev
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
-      - run: uv run --locked mypy src tests
+      - run: uv run --locked mypy src tests examples
       - run: uv run --locked pytest -q
       - name: Check and build the local image
         run: |
@@ -32,8 +32,14 @@ jobs:
           docker buildx build --load -t bancartero:ci .
       - name: Compare offline Docker and CLI output
         run: |
+          work=$(mktemp -d "$RUNNER_TEMP/bancartero.XXXXXXXX")
+          trap 'rm -f "$work/expected" "$work/actual"; rmdir "$work"' EXIT
+          PYTHONPATH=src uv run --locked python -m bancartero banks > "$work/expected"
+          test -s "$work/expected"
+          docker run --rm --network none --read-only bancartero:ci banks > "$work/actual"
+          diff -u "$work/expected" "$work/actual"
           fixture=tests/fixtures/bac/purchase.mime
-          PYTHONPATH=src uv run --locked python -m bancartero parse < "$fixture" > "$RUNNER_TEMP/expected"
-          test -s "$RUNNER_TEMP/expected"
-          docker run --rm -i --network none --read-only bancartero:ci parse < "$fixture" > "$RUNNER_TEMP/actual"
-          diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
+          PYTHONPATH=src uv run --locked python -m bancartero parse < "$fixture" > "$work/expected"
+          test -s "$work/expected"
+          docker run --rm -i --network none --read-only bancartero:ci parse < "$fixture" > "$work/actual"
+          diff -u "$work/expected" "$work/actual"

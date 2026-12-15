@@ -1,9 +1,15 @@
 import hashlib
 import json
+from functools import partial
 from pathlib import Path
 
 import pytest
 from jsonschema import Draft202012Validator
+
+from bancartero.banks.bac import BANK
+from bancartero.events import events as emit
+
+events = partial(emit, bank=BANK, template=BANK.templates[0])
 
 ROW = {
     "status": "parsed",
@@ -17,8 +23,6 @@ ROW = {
 
 
 def test_envelope_and_contract() -> None:
-    from bancartero.events import events
-
     raw = Path("tests/fixtures/bac/purchase.mime").read_bytes()
     (event,) = events(raw, [[ROW]])
     assert event == {
@@ -65,8 +69,6 @@ def test_envelope_and_contract() -> None:
 def test_nonbookable(
     alternatives: list[list[dict[str, str]]], status: str, reason: str
 ) -> None:
-    from bancartero.events import events
-
     (event,) = events(b"msg", alternatives)
     validator = Draft202012Validator(json.loads(Path("schema/event-v1.json").read_text()))
     validator.validate(event)
@@ -76,8 +78,6 @@ def test_nonbookable(
 
 
 def test_conflict_only_affects_disputed_position() -> None:
-    from bancartero.events import events
-
     rows = [ROW, ROW, ROW]
     first, disputed, last = events(b"msg", [rows, [ROW, dict(ROW, amount="15.00"), ROW]])
     expected = events(b"msg", [rows])
@@ -88,8 +88,6 @@ def test_conflict_only_affects_disputed_position() -> None:
 
 
 def test_all_rows_once_distinct_and_replayable() -> None:
-    from bancartero.events import events
-
     rows = [{"status": "ignored", "reason": "declined"}, ROW, ROW]
     result = events(b"msg", [rows, rows])
     assert result == events(b"msg", [rows])

@@ -1,1 +1,67 @@
-"""Issuer-specific extraction rules."""
+"""Only direct subpackages of this package are bank registrations."""
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from importlib import import_module
+from pkgutil import iter_modules
+from typing import Literal
+
+
+@dataclass(frozen=True)
+class Template:
+    id: str
+    parse: Callable[[str], list[dict[str, str]]]
+    kind: str
+    direction: str
+    shape: Literal["offset_card", "local_receipt"]
+    subject: str | None = None
+    can_ignore: bool = False
+
+
+@dataclass(frozen=True)
+class Bank:
+    name: str
+    senders: frozenset[str]
+    templates: tuple[Template, ...]
+
+    @property
+    def review_id(self) -> str:
+        first = self.templates[0].id
+        return first if len(self.templates) == 1 else first.split(".")[0] + ".review.v1"
+
+
+def discover() -> list[Bank]:
+    banks: list[Bank] = []
+    senders: set[str] = set()
+    ids: set[str] = set()
+    for info in sorted(iter_modules(__path__), key=lambda item: item.name):
+        if not info.ispkg:
+            continue
+        bank: Bank = import_module(f"{__name__}.{info.name}").BANK
+        if (
+            not bank.name.strip()
+            or not bank.templates
+            or not bank.senders
+            or any(b.name == bank.name for b in banks)
+        ):
+            raise ValueError(f"Invalid or duplicate bank: {info.name}")
+        for sender in bank.senders:
+            if (
+                sender in senders
+                or sender != sender.lower()
+                or not re.fullmatch(r"[^@\s]+@[^@\s]+", sender)
+            ):
+                raise ValueError(f"Invalid or duplicate sender: {sender}")
+            senders.add(sender)
+        for template in bank.templates:
+            if not template.kind.strip() or not template.direction.strip():
+                raise ValueError(f"Missing transaction metadata: {template.id}")
+            if template.id in ids or not re.fullmatch(
+                rf"{re.escape(info.name)}\.(?!review\.)[a-z][a-z0-9_]*\.v[1-9][0-9]*",
+                template.id,
+            ):
+                raise ValueError(f"Invalid or duplicate template: {template.id}")
+            ids.add(template.id)
+        banks.append(bank)
+    return banks

@@ -12,25 +12,6 @@
     },
     "trust": {
       "const": "unverified"
-    },
-    "template": {
-      "enum": [
-        "bac.card.v1",
-        "promerica.card.v1"
-      ]
-    },
-    "bank": {
-      "enum": [
-        "BAC",
-        "Promerica"
-      ]
-    },
-    "status": {
-      "enum": [
-        "parsed",
-        "needs_review",
-        "ignored"
-      ]
     }
   },
   "required": [
@@ -42,6 +23,117 @@
     "status"
   ],
   "unevaluatedProperties": false,
+  "$defs": {
+    "offset_card": {
+      "properties": {
+        "occurred_at": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?-06:00$"
+        }
+      },
+      "required": [
+        "occurred_at"
+      ]
+    },
+    "local_receipt": {
+      "properties": {
+        "currency": {
+          "const": "CRC"
+        },
+        "local_time": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^[0-9]{10}$"
+        }
+      },
+      "required": [
+        "local_time",
+        "reference"
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "bank": {
+          "const": "BAC"
+        },
+        "template": {
+          "const": "bac.card.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review",
+            "ignored"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/offset_card",
+        "properties": {
+          "kind": {
+            "const": "card_purchase"
+          },
+          "direction": {
+            "const": "debit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Promerica"
+        },
+        "template": {
+          "const": "promerica.card.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/local_receipt",
+        "properties": {
+          "kind": {
+            "const": "card_purchase"
+          },
+          "direction": {
+            "const": "debit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    }
+  ],
   "if": {
     "properties": {
       "status": {
@@ -51,12 +143,6 @@
   },
   "then": {
     "properties": {
-      "kind": {
-        "const": "card_purchase"
-      },
-      "direction": {
-        "const": "debit"
-      },
       "currency": {
         "enum": [
           "CRC",
@@ -81,50 +167,11 @@
       }
     },
     "required": [
-      "kind",
-      "direction",
       "currency",
       "amount",
       "instrument_last4",
       "merchant"
-    ],
-    "if": {
-      "properties": {
-        "bank": {
-          "const": "BAC"
-        }
-      }
-    },
-    "then": {
-      "properties": {
-        "occurred_at": {
-          "type": "string",
-          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?-06:00$"
-        }
-      },
-      "required": [
-        "occurred_at"
-      ]
-    },
-    "else": {
-      "properties": {
-        "currency": {
-          "const": "CRC"
-        },
-        "local_time": {
-          "type": "string",
-          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]$"
-        },
-        "reference": {
-          "type": "string",
-          "pattern": "^[0-9]{10}$"
-        }
-      },
-      "required": [
-        "local_time",
-        "reference"
-      ]
-    }
+    ]
   },
   "else": {
     "properties": {
@@ -136,36 +183,5 @@
     "required": [
       "reason"
     ]
-  },
-  "allOf": [
-    {
-      "if": {
-        "properties": {
-          "bank": {
-            "const": "BAC"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "template": {
-            "const": "bac.card.v1"
-          }
-        }
-      },
-      "else": {
-        "properties": {
-          "template": {
-            "const": "promerica.card.v1"
-          },
-          "status": {
-            "enum": [
-              "parsed",
-              "needs_review"
-            ]
-          }
-        }
-      }
-    }
-  ]
+  }
 }

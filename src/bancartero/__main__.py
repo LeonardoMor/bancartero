@@ -7,16 +7,10 @@ from email import policy
 from email.parser import BytesHeaderParser
 from email.utils import getaddresses
 
-from .banks import promerica
-from .banks.bac import parse_cards
+from .banks import discover
 from .events import events
 from .mail import MAX_BYTES, bodies
-
-BAC_SENDERS = {
-    "notificacionbac@baccredomatic.cr",
-    "notificacion@baccredomatic.cr",
-    "notificacion@notificacionesbaccr.com",
-}
+from .schema import schema
 
 
 def parse(raw: bytes) -> list[dict[str, str | int]]:
@@ -26,22 +20,37 @@ def parse(raw: bytes) -> list[dict[str, str | int]]:
     if len(senders) != 1:
         return []
     sender = senders[0][1].lower()
-    if sender == "info@promerica.fi.cr":
-        subjects = (
-            BytesHeaderParser(policy=policy.default).parsebytes(raw).get_all("Subject", [])
-        )
-        if subjects != [promerica.SUBJECT]:
-            return events(raw, [[]], bank="Promerica")
-        return events(raw, [promerica.parse_receipt(text) for text in texts], bank="Promerica")
-    if sender not in BAC_SENDERS:
+    bank = next((b for b in discover() if sender in b.senders), None)
+    if bank is None:
         return []
-    return events(raw, [parse_cards(text) for text in texts])
+    subjects = BytesHeaderParser(policy=policy.default).parsebytes(raw).get_all("Subject", [])
+    matches = []
+    for template in bank.templates:
+        if template.subject is not None and subjects != [template.subject]:
+            continue
+        alternatives = [template.parse(text) for text in texts]
+        if any(alternatives):
+            matches.append((template, alternatives))
+    if len(matches) == 1:
+        template, alternatives = matches[0]
+        return events(raw, alternatives, bank, template)
+    if not matches:
+        return events(raw, [[]], bank, None)
+    review = {"status": "needs_review", "reason": "ambiguous_template"}
+    return events(raw, [[review]], bank, None)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="bancartero")
-    parser.add_argument("command", choices=["parse"], help="read one MIME message from stdin")
-    parser.parse_args()
+    parser.add_argument("command", choices=["parse", "banks", "schema"])
+    command = parser.parse_args().command
+    if command == "schema":
+        print(json.dumps(schema(), indent=2))
+        return 0
+    if command == "banks":
+        for bank in discover():
+            print(bank.name, ", ".join(template.id for template in bank.templates), sep=": ")
+        return 0
     try:
         records = parse(sys.stdin.buffer.read(MAX_BYTES + 1))
     except ValueError:

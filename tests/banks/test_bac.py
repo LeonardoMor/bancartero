@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from bancartero.banks.bac import parse_cards
+from bancartero.banks.bac.card import parse_cards
 
 PURCHASE = """Comercio: Example Market
 Ciudad y país: Alajuela, Costa Rica
