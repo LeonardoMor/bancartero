@@ -13,6 +13,12 @@ Coverage is based on synthetic MIME, not an audit of a customer's mailbox. The B
 - Keep declines out of spending. A refund, reversal, ambiguous layout or unsupported transaction type is not an ordinary purchase.
 - Output each row, not just the first purchase. Compare decoded MIME alternatives rather than booking both versions. Conflicting readings require review.
 
+## Promerica — successful card receipt (review only)
+
+`promerica.card.v1` is an independent implementation checked against one authorized HTML layout. Tests reconstruct the layout with fictional values. The claimed sender `info@promerica.fi.cr` is a routing hint only. The supported layout has a single CRC amount, a masked card, numeric authorization and reference, a merchant and a Spanish date with minute precision.
+
+Success does not establish direction, settlement or a time zone. `needs_review` with `unknown_direction` preserves the receipt fields, including `local_time` without an offset. There is no `kind` or `direction`. Unsupported `Monto` currencies, duplicate receipts and detected conflicts suppress receipt fields. Extra amounts are checked heuristically: unfamiliar three-letter codes with whole amounts are checked on standalone lines, not arbitrary prose. No automatic booking.
+
 ## Not supported yet
 
-Promerica requires a permissioned example of each real layout before any format claim. Other issuers, SINPE, account movements, PDF vouchers, statements and forwarded messages are outside this preview. Do not interpret a missing event as proof that no transaction took place.
+Other issuers, SINPE, account movements, PDF vouchers, statements and forwarded messages are outside this preview. Do not interpret a missing event as proof that no transaction took place.

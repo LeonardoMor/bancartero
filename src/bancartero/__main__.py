@@ -7,6 +7,7 @@ from email.parser import BytesHeaderParser
 from email.utils import getaddresses
 
 from .banks.bac import parse_cards
+from .banks.promerica import parse_receipt
 from .events import events
 from .mail import MAX_BYTES, bodies
 
@@ -21,7 +22,12 @@ def parse(raw: bytes) -> list[dict[str, str | int]]:
     texts = bodies(raw)
     headers = BytesHeaderParser().parsebytes(raw)
     senders = getaddresses(headers.get_all("From", []))
-    if len(senders) != 1 or senders[0][1].lower() not in BAC_SENDERS:
+    if len(senders) != 1:
+        return []
+    sender = senders[0][1].lower()
+    if sender == "info@promerica.fi.cr":
+        return events(raw, [parse_receipt(text) for text in texts], bank="Promerica")
+    if sender not in BAC_SENDERS:
         return []
     return events(raw, [parse_cards(text) for text in texts])
 

@@ -2,7 +2,7 @@
 
 Turn Costa Rican bank notification emails into structured transaction events, without giving an automation tool your mailbox or bank login.
 
-**Offline preview.** Bancartero (*banco* + *cartero*) reads a single BAC Credomatic purchase notice from standard input. It does not connect to a mailbox, authenticate a sender, make a booking or require an AI model. No image is published. The [implementation plan](docs/implementation-plan.md) covers future IMAP monitoring, Promerica and event delivery.
+**Offline preview.** Bancartero (*banco* + *cartero*) reads a single BAC Credomatic purchase notice or Promerica card receipt from standard input. It does not connect to a mailbox, authenticate a sender, make a booking or require an AI model. No image is published. The [implementation plan](docs/implementation-plan.md) covers future IMAP monitoring and event delivery.
 
 ## Try a synthetic notice
 
@@ -16,7 +16,7 @@ docker run --rm -i --network none --read-only bancartero:test parse < tests/fixt
 Expect a `parsed` event for `Example Market`, `12450.00` CRC. Each output line is a [v1 JSON event](schema/event-v1.json). Identical input bytes and row position produce the same ID. Distinct emails about the same purchase can have different IDs. Never treat those IDs as proof of distinct bank transactions.
 
 - `parsed`: extracted purchase details, **not** verified settlement. Money is a decimal string. All offline events have `trust: unverified`; do not use them for automatic writes.
-- `needs_review`: unknown layout, conflicting evidence or an incomplete purchase. Do not guess missing fields.
+- `needs_review`: unknown layout, conflicting evidence or an incomplete purchase. Promerica receipts can include evidence with `reason: unknown_direction`. Never infer a debit from a successful transaction.
 - `ignored`: recognized non-purchase outcome such as a decline.
 
 Exit `0` means the message was processed, including review outcomes. Unrelated senders produce no events. Exit `1` means the message was invalid or unsupported; `2` indicates bad arguments. Size limit: 1 MiB. Keep stdout private: it may contain financial details.
