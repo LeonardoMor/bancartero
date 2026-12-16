@@ -39,6 +39,8 @@ def test_supported_banks() -> None:
     [
         replace(BANK, templates=BANK.templates * 2),
         replace(BANK, templates=()),
+        replace(BANK, templates=(replace(BANK.templates[0], direction="from_row"),)),
+        replace(BANK, templates=(replace(BANK.templates[0], senders=OTHER.senders),)),
         replace(BANK, templates=(replace(BANK.templates[0], kind=""),)),
         replace(BANK, templates=(replace(BANK.templates[0], direction=""),)),
         replace(BANK, senders=frozenset()),

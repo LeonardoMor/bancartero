@@ -35,6 +35,8 @@ def events(
         }
         if row["status"] == "parsed":
             assert template is not None
-            event.update(kind=template.kind, direction=template.direction)
+            event["kind"] = template.kind
+            if template.direction != "from_row":
+                event["direction"] = template.direction
         results.append(event)
     return results

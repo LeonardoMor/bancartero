@@ -26,8 +26,14 @@ def parse(raw: bytes) -> list[dict[str, str | int]]:
     subjects = BytesHeaderParser(policy=policy.default).parsebytes(raw).get_all("Subject", [])
     matches = []
     for template in bank.templates:
-        if template.subject is not None and subjects != [template.subject]:
+        if template.senders is not None and sender not in template.senders:
             continue
+        subject = template.subject
+        if subject is not None:
+            if len(subjects) != 1:
+                continue
+            if not (subject(subjects[0]) if callable(subject) else subjects[0] == subject):
+                continue
         alternatives = [template.parse(text) for text in texts]
         if any(alternatives):
             matches.append((template, alternatives))

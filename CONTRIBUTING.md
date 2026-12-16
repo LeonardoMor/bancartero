@@ -22,7 +22,7 @@ PYTHONPATH=src uv run --locked python -m bancartero banks
 The tests add `examples/` to the discovery path for the demo cases only. Both messages use `notify@demo.invalid` and the subject `Purchase`. The first parser recognizes a sentence with an offset timestamp, the second a pipe-separated receipt with a local time. See [the input messages and expected outcomes](tests/test_registry.py).
 
 1. Copy `examples/demo/` to `src/bancartero/banks/<slug>/` using a unique lowercase Python package name. Keep only the modules you need. For an existing bank, add a module and include its `TEMPLATE` in the local `BANK.templates` tuple instead.
-2. Set `Bank.name` to a unique display name and `senders` to exact lowercase addresses not claimed by any other bank. Each `Template.id` must start with the directory name, for example `example.purchase.v1`. Reserve `review` for the router. Declare `kind`, `direction` and the output `shape`. Use `subject` only for an exact subject match, and `can_ignore=True` only for parsers that explicitly recognize ignored outcomes.
+2. Set `Bank.name` to a unique display name and `senders` to exact lowercase addresses not claimed by any other bank. Each `Template.id` must start with the directory name, for example `example.purchase.v1`. Reserve `review` for the router. Declare `kind`, `direction` and the output `shape`. Use `subject` for an exact match or a narrow predicate for variable subjects. Restrict `senders` on templates that use only some of the bank’s addresses, and `can_ignore=True` only for parsers that explicitly recognize ignored outcomes.
 3. Implement `parse(text)` for one decoded body. Return `[]` for no match. Return one dictionary per recognized row. For `parsed`, supply the fields for the chosen shape. For `needs_review` or `ignored`, give a short machine-readable `reason` instead of financial fields. Two matching templates mean `ambiguous_template`, not first match wins. Disagreeing MIME representations must never become two purchases.
 4. Regenerate the checked-in contract after changing registrations. Do not edit the generated JSON by hand:
 
@@ -30,7 +30,7 @@ The tests add `examples/` to the discovery path for the demo cases only. Both me
 PYTHONPATH=src uv run --locked python -m bancartero schema > schema/event-v1.json
 ```
 
-Both current shapes require a positive two-decimal amount string, currency, merchant and four-digit `instrument_last4`. `offset_card` requires `occurred_at` with `-06:00` and accepts CRC or USD. `local_receipt` requires CRC, a ten-digit reference and minute-resolution `local_time` without an offset. See [the schema builder](src/bancartero/schema.py). Neither shape is a generic transfer contract.
+Both card shapes require a positive two-decimal amount string, currency, merchant and four-digit `instrument_last4`. `offset_card` requires `occurred_at` with `-06:00` and accepts CRC or USD. `local_receipt` requires CRC, a ten-digit reference and minute-resolution `local_time` without an offset. See [the schema builder](src/bancartero/schema.py). Both transfer shapes require `account_last4`, a numeric reference string, currency and amount. `offset_transfer` requires `occurred_at` and permits an explicit `counterparty_account_last4`. `local_transfer` requires `local_time` with seconds and does not allow a counterparty suffix. For a bidirectional notice use `direction="from_row"` and require explicit `credit` or `debit` evidence for each parsed row. Direction describes the account named in the notice, not the mailbox owner.
 
 ## Test before opening a PR
 

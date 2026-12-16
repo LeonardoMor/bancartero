@@ -1,6 +1,6 @@
-Bancartero adapts the BAC card template and field, date, money and status
-handling from Movo (web/src/domain/emailParser/templates/bacCard.js and
-adjacent helpers). Upstream revision:
+Bancartero adapts the BAC card and SINPE templates and field, date, money and status
+handling from Movo (web/src/domain/emailParser/templates/bacCard.js,
+bacSinpe.js and adjacent helpers). Upstream revision:
 https://github.com/jbrown230/Movo/tree/4352efcd7063722c6ae268f5d2318bd62d28ec61/web/src/domain/emailParser
 
 MIT License

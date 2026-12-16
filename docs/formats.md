@@ -13,6 +13,14 @@ Coverage is based on synthetic MIME, not an audit of a customer's mailbox. The B
 - Keep declines out of spending. A refund, reversal, ambiguous layout or unsupported transaction type is not an ordinary purchase.
 - Output each row, not just the first purchase. Compare decoded MIME alternatives rather than booking both versions. Conflicting readings require review.
 
+## BAC Credomatic — transfers
+
+`bac.sinpe.v1` recognizes specific SINPE credit and debit notices. It extends the [Movo SINPE template](https://github.com/jbrown230/Movo/blob/4352efcd7063722c6ae268f5d2318bd62d28ec61/web/src/domain/emailParser/templates/bacSinpe.js). Require explicit debit or credit wording, a reference, an identified account, a positive amount, currency and the source date and time. Preserve the source precision in Costa Rica time. The amount field controls the currency, not a payment description. An explicit supported rejection is `ignored`. This is not a generic SINPE Móvil parser.
+
+`bac.local.v1` recognizes a local electronic transfer to a masked destination account. Its `credit` describes **that destination**, not necessarily the person who received a copy of the email. No debit account is inferred. The local timestamp has no assumed offset. An email about future SINPE application from the same sender is not a local credit and goes to review.
+
+Both templates output `kind: transfer`. Only account suffixes are emitted. Do not infer income, spending or a transfer between owned accounts from names, a four-digit suffix or receipt of an email. Consumers need independent account mapping and must reconcile duplicate notices. The parser checks for common contradictory or future wording in free text, not every possible phrasing. A parsed notice is not proof of settlement. Names, free-text concepts and complete IBANs are not output. The bank reference is sensitive. Tests use fictional reconstructions; selected layouts were also checked privately against authorized notices.
+
 ## Promerica — CRC card purchase
 
 `promerica.card.v1` is an independent implementation checked against one authorized HTML layout. Tests reconstruct the layout with fictional values. The claimed sender `info@promerica.fi.cr` is a routing hint only. The supported layout has a single CRC amount, a masked card, numeric authorization and reference, a merchant and a Spanish date with minute precision.
@@ -21,4 +29,4 @@ The exact subject `Tu transacción fue procesada ¡Revisá tu comprobante!`, suc
 
 ## Not supported yet
 
-Other issuers, SINPE, account movements, PDF vouchers, statements and forwarded messages are outside this preview. Do not interpret a missing event as proof that no transaction took place.
+Other issuers, other transfer formats, generic account movements, PDF vouchers, statements and forwarded messages are outside this preview. Do not interpret a missing event as proof that no transaction took place.
