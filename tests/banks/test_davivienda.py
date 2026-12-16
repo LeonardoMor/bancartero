@@ -269,3 +269,23 @@ def test_boundaries(case: tuple[str, str]) -> None:
     m["Subject"] = sub
     m.set_content(body)
     assert parse(m.as_bytes()) == []
+
+
+# Observed account layouts, using Movo's public values instead of private identifiers.
+@pytest.mark.parametrize("short_hour", [True, False])
+def test_six_digit_account_reference(short_hour: bool) -> None:
+    subject, text = DEBIT
+    if short_hour:
+        subject = subject.replace("10:30", "9:30")
+        text = text.replace("10:30", "09:30")
+    row = event((subject, text.replace("[0000001]", "[000001]")))
+    assert row["status"] == "parsed" and row["reference"] == "000001"
+    assert row["direction"] == "debit" and row["currency"] == "CRC"
+
+
+def test_account_card_repayment() -> None:
+    subject, text = DEBIT
+    text = text.replace("Transferencia SINPE", "Pago tarjeta").replace("[0000001]", "[000001]")
+    row = event((subject.replace("10:30", "9:30"), text.replace("10:30", "09:30")))
+    assert row["status"] == "needs_review" and row["reason"] == "possible_card_repayment"
+    assert "amount" not in row and "direction" not in row

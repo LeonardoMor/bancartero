@@ -25,7 +25,7 @@ _CREDIT = re.compile(
     r"El Banco Nacional le (?(legacy)comunica|informa) que (?P<sender>[^:]{1,120}) realizó una transferencia electrónica a su cuenta "
     r"N°(?P<account>[0-9]{3}-[0-9]{2}-[0-9]{3}-[0-9]{6}-[0-9])(?P<dot>\.?) "
     r"La transferencia se realizó el día (?P<date>[0-9]{2}/[0-9]{2}/[0-9]{4}) a las (?P<time>[0-9]{2}:[0-9]{2}:[0-9]{2}) horas; "
-    rf"por un monto de (?P<amount>{NUMBER}) (?P<currency>Colones|Dólares), "
+    rf"por un monto de (?P<amount>{NUMBER}) Colones, "
     r"por concepto de (?P<memo>[^:]{1,180})\. El número de comprobante es (?P<reference>[0-9]{8})(?P=dot) Muchas gracias\."
 )
 _UNSAFE = re.compile(
@@ -63,7 +63,7 @@ def parse_transfer(text: str) -> list[dict[str, str]]:
             "status": "parsed",
             "amount": amount,
             "amount_raw": m["amount"],
-            "currency": "CRC" if m["currency"] == "Colones" else "USD",
+            "currency": "CRC",
             "local_time": stamp.isoformat(),
             "reference": m["reference"],
             "account_last4": m["account"].replace("-", "")[-4:],

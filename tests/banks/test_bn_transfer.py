@@ -108,9 +108,9 @@ def test_contradictions(memo: str) -> None:
     assert event(BODY.replace("Prueba 2", memo))["status"] == "needs_review"
 
 
-def test_usd() -> None:
+def test_unverified_currency_is_not_a_credit() -> None:
     row = event(BODY.replace("Colones", "Dólares"))
-    assert row["amount"] == "12500.50" and row["currency"] == "USD"
+    assert row["status"] == "needs_review" and "amount" not in row
 
 
 @pytest.mark.parametrize(

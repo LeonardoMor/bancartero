@@ -84,3 +84,12 @@ def test_unsafe_notice(old: str, new: str) -> None:
 def test_private_authorization_conflict() -> None:
     other = NOTICE[1].replace("Autorización #000001", "Autorización #000002")
     assert event(NOTICE, sender=SENDER, html=other)["reason"] == "conflicting_bodies"
+
+
+# Redacted descriptor shapes from the two observed dollar layouts.
+@pytest.mark.parametrize("descriptor", ["Xx.X/X X", "X*X +0000"])
+def test_dollar_authorization(descriptor: str) -> None:
+    text = NOTICE[1].replace("Colones", "Dolares US").replace("EXAMPLE MARKET CR", descriptor)
+    row = event((SUBJECT, text), sender=SENDER)
+    assert row["status"] == "parsed" and row["currency"] == "USD"
+    assert row["amount"] == "1250.00" and row["merchant"] == descriptor

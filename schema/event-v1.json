@@ -492,6 +492,44 @@
           "const": "BAC"
         },
         "template": {
+          "const": "bac.redemption.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "rewards_redemption"
+          },
+          "direction": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "BAC"
+        },
+        "template": {
           "const": "bac.service.v1"
         },
         "status": {
@@ -590,6 +628,45 @@
         "properties": {
           "kind": {
             "const": "withdrawal_code"
+          },
+          "direction": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "BAC"
+        },
+        "template": {
+          "const": "bac.login.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review",
+            "ignored"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "notification"
           },
           "direction": {
             "const": "none"
@@ -824,6 +901,122 @@
           "const": "Banco Nacional"
         },
         "template": {
+          "const": "bn.payment.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "service_payment"
+          },
+          "direction": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Banco Nacional"
+        },
+        "template": {
+          "const": "bn.login.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review",
+            "ignored"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "notification"
+          },
+          "direction": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Banco Nacional"
+        },
+        "template": {
+          "const": "bn.statement.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review",
+            "ignored"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "notification"
+          },
+          "direction": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Banco Nacional"
+        },
+        "template": {
           "const": "bn.review.v1"
         },
         "status": {
@@ -992,6 +1185,84 @@
           "const": "Davivienda"
         },
         "template": {
+          "const": "davivienda.login.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review",
+            "ignored"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "notification"
+          },
+          "direction": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Davivienda"
+        },
+        "template": {
+          "const": "davivienda.security_change.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review",
+            "ignored"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "notification"
+          },
+          "direction": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Davivienda"
+        },
+        "template": {
           "const": "davivienda.review.v1"
         },
         "status": {
@@ -1070,6 +1341,158 @@
               "credit",
               "debit"
             ]
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "MultiMoney"
+        },
+        "template": {
+          "const": "multimoney.maintenance.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "notification"
+          },
+          "direction": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "MultiMoney"
+        },
+        "template": {
+          "const": "multimoney.restoration.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "notification"
+          },
+          "direction": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "MultiMoney"
+        },
+        "template": {
+          "const": "multimoney.data_update.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "notification"
+          },
+          "direction": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "MultiMoney"
+        },
+        "template": {
+          "const": "multimoney.rate_comparison.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "notification"
+          },
+          "direction": {
+            "const": "none"
           }
         },
         "required": [
@@ -1238,6 +1661,84 @@
               "credit",
               "debit"
             ]
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Banco Popular"
+        },
+        "template": {
+          "const": "popular.login.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review",
+            "ignored"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "notification"
+          },
+          "direction": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Banco Popular"
+        },
+        "template": {
+          "const": "popular.security_change.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review",
+            "ignored"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "notification"
+          },
+          "direction": {
+            "const": "none"
           }
         },
         "required": [
