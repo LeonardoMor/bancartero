@@ -1,6 +1,6 @@
 # Bancartero implementation plan
 
-**Status:** offline preview; monitoring, delivery and release are planned. **Release policy:** keep source and images private until the owner reviews the first release. **License:** MIT. **Distribution:** one Docker image on GHCR, including the CLI. No host installer, AUR recipe, npm or PyPI distribution.
+**Status:** offline parser and [Gmail watcher preview](watch.md); live validation, delivery and release are pending. **Release policy:** keep source and images private until the owner reviews the first release. **License:** MIT. **Distribution:** one Docker image on GHCR, including the CLI. No host installer, AUR recipe, npm or PyPI distribution.
 
 ## Purpose and limits
 
@@ -65,10 +65,11 @@ Work in order. For every behavior, commit the smallest reproducible failing test
 
 ### M3 — Read-only IMAP watcher
 
-- [ ] Add `config.example.toml`, `src/bancartero/config.py` and `watch.py`. Validate TLS, mailbox selection, provider trust rules and secret file permissions. No secret values in CLI arguments. For Gmail, prefer All Mail over unread-only or label-only discovery. Use read-only selection and non-marking fetches. Preserve flags.
-- [ ] Filter candidate envelopes before fetching bodies. Require trusted receiving-server authentication results aligned with an allowed bank sender. Never trust a display name or arbitrary authentication header. Hold unverifiable mail without forwarding untrusted payloads.
-- [ ] Implement startup catch-up, periodic scans, bounded IDLE renewal, disconnect recovery and backoff. Default to new mail on first start; historical scans require explicit scope and dry-run. Track mailbox, UIDVALIDITY and UID. On reset, perform bounded overlap recovery or stop for review if continuity cannot be established.
-- [ ] Persist normalized items and checkpoint atomically in SQLite via `src/bancartero/store.py`. Derive stable IDs from mailbox-independent message evidence and item identity, not amount/date alone. Prefer provider-stable IDs when available. Keep template versions outside the deduplication key. Do not merge separate notices for one financial event here.
+- [x] Add `config.example.toml`, `src/bancartero/config.py` and `watch.py`. Validate TLS, mailbox selection, provider trust rules and secret file permissions. No secret values in CLI arguments. For Gmail, prefer All Mail over unread-only or label-only discovery. Use read-only selection and non-marking fetches. Preserve flags.
+- [x] Filter candidate envelopes before fetching bodies. Require trusted receiving-server authentication results aligned with an allowed bank sender. Never trust a display name or arbitrary authentication header. Hold unverifiable mail without forwarding untrusted payloads.
+- [x] Implement startup catch-up, periodic scans, bounded IDLE renewal, disconnect recovery and backoff. Default to new mail on first start; historical scans require explicit scope and dry-run. Track mailbox, UIDVALIDITY and UID. On reset, perform bounded overlap recovery or stop for review if continuity cannot be established.
+- [x] Persist normalized items and checkpoint atomically in SQLite via `src/bancartero/store.py`. Derive stable IDs from mailbox-independent message evidence and item identity, not amount/date alone. Prefer provider-stable IDs when available. Keep template versions outside the deduplication key. Do not merge separate notices for one financial event here.
+- [ ] Separately authorized read-only Gmail compatibility test. No live access required by CI.
 
 **Exit:** `tests/test_watch.py` and `tests/test_store.py` simulate delivery while disconnected, already-read mail, crash before commit, UID reset, spoofing, duplicate mail and multiple rows. Every eligible item is recoverable; no mailbox mutation. Require a separately approved live read-only smoke test before claiming provider compatibility.
 

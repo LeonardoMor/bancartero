@@ -113,7 +113,7 @@ _SHAPES = {
 _PARSED = {"properties": {"status": {"const": "parsed"}}}
 
 
-def schema() -> dict[str, object]:
+def schema(*, watch: bool = False) -> dict[str, object]:
     variants = []
     for bank in discover():
         for template in bank.templates:
@@ -150,19 +150,43 @@ def schema() -> dict[str, object]:
                     }
                 }
             )
+    if watch:
+        variants.append(
+            {
+                "properties": {
+                    "bank": {"const": "Unknown"},
+                    "template": {"const": "mail.review.v1"},
+                    "status": {"const": "needs_review"},
+                    "trust": {"const": "unverified"},
+                    "reason": {"const": "header_too_large"},
+                }
+            }
+        )
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "Bancartero offline event v1",
+        "title": "Bancartero watcher event v1" if watch else "Bancartero offline event v1",
         "type": "object",
         "properties": {
             "schema_version": {"const": 1},
             "event_id": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
-            "trust": {"const": "unverified"},
+            "trust": {"enum": ["verified", "unverified"]} if watch else {"const": "unverified"},
         },
         "required": ["schema_version", "event_id", "trust", "template", "bank", "status"],
         "unevaluatedProperties": False,
         "$defs": _SHAPES,
         "oneOf": variants,
+        **(
+            {
+                "allOf": [
+                    {
+                        "if": {"properties": {"trust": {"const": "unverified"}}},
+                        "then": {"properties": {"status": {"const": "needs_review"}}},
+                    }
+                ]
+            }
+            if watch
+            else {}
+        ),
         "if": _PARSED,
         "then": {
             "properties": {

@@ -12,6 +12,7 @@ dev = ["pytest>=9,<10", "ruff<1", "mypy>=1.18,<3", "jsonschema>=4,<5", "types-js
 pythonpath = ["src"]
 testpaths = ["tests"]
 filterwarnings = ["error"]
+tmp_path_retention_policy = "none"
 
 [tool.ruff]
 line-length = 96
