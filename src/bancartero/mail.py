@@ -10,6 +10,11 @@ from html.parser import HTMLParser
 MAX_BYTES = 1_048_576
 
 
+class HTMLText(str):
+    # Keep the flat text for existing parsers and a cell-aware view for tables.
+    cell_lines: list[str]
+
+
 class _HTML(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
@@ -22,7 +27,7 @@ class _HTML(HTMLParser):
         elif tag in {"tr", "br", "p", "div"}:
             self.chunks.append("\n")
         elif tag in {"td", "th"}:
-            self.chunks.append(" ")
+            self.chunks.append("\t")
 
     def handle_endtag(self, tag: str) -> None:
         if tag in {"script", "style"}:
@@ -32,7 +37,7 @@ class _HTML(HTMLParser):
 
     def handle_data(self, data: str) -> None:
         if not self.hidden:
-            self.chunks.append(data.replace("\n", " ").replace("\r", " "))
+            self.chunks.append(data.replace("\n", " ").replace("\r", " ").replace("\t", " "))
 
 
 def _decode(part: MIMEPart) -> str:
@@ -81,7 +86,8 @@ def _extract(part: MIMEPart, depth: int = 0) -> Iterator[str]:
             html.feed(text)
             html.close()
             lines = "".join(html.chunks).splitlines()
-            text = "\n".join(" ".join(line.split()) for line in lines if line.strip())
+            text = HTMLText("\n".join(" ".join(line.split()) for line in lines if line.strip()))
+            text.cell_lines = lines
         if not text.strip():
             raise ValueError
         yield text

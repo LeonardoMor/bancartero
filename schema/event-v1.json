@@ -24,6 +24,98 @@
   ],
   "unevaluatedProperties": false,
   "$defs": {
+    "card_seconds_ref12": {
+      "$ref": "#/$defs/card",
+      "properties": {
+        "local_time": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^[0-9]{12}$"
+        }
+      },
+      "required": [
+        "local_time",
+        "reference"
+      ]
+    },
+    "card_minutes_ref12": {
+      "$ref": "#/$defs/card",
+      "properties": {
+        "local_time": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^[0-9]{12}$"
+        }
+      },
+      "required": [
+        "local_time",
+        "reference"
+      ]
+    },
+    "mobile_transfer": {
+      "allOf": [
+        {
+          "properties": {
+            "local_time": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+            },
+            "reference": {
+              "type": "string",
+              "pattern": "^[0-9]{25}$"
+            }
+          },
+          "required": [
+            "local_time",
+            "reference"
+          ]
+        }
+      ],
+      "properties": {
+        "currency": {
+          "const": "CRC"
+        }
+      }
+    },
+    "mobile_minutes": {
+      "properties": {
+        "local_time": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^[0-9]{25}$"
+        }
+      },
+      "required": [
+        "local_time",
+        "reference"
+      ]
+    },
+    "account_minutes_ref25": {
+      "$ref": "#/$defs/transfer",
+      "properties": {
+        "local_time": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^[0-9]{25}$"
+        }
+      },
+      "required": [
+        "local_time",
+        "reference"
+      ]
+    },
     "notice": false,
     "card": {
       "properties": {
@@ -488,6 +580,96 @@
     {
       "properties": {
         "bank": {
+          "const": "BCR"
+        },
+        "template": {
+          "const": "bcr.card.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review",
+            "ignored"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/card_seconds_ref12",
+        "properties": {
+          "kind": {
+            "const": "card_purchase"
+          },
+          "direction": {
+            "const": "debit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "BCR"
+        },
+        "template": {
+          "const": "bcr.sinpe.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "transfer"
+          },
+          "direction": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "BCR"
+        },
+        "template": {
+          "const": "bcr.review.v1"
+        },
+        "status": {
+          "const": "needs_review"
+        }
+      }
+    },
+    {
+      "properties": {
+        "bank": {
           "const": "Banco Nacional"
         },
         "template": {
@@ -745,6 +927,174 @@
     {
       "properties": {
         "bank": {
+          "const": "Banco Popular"
+        },
+        "template": {
+          "const": "popular.card.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/card_minutes_ref12",
+        "properties": {
+          "kind": {
+            "const": "card_purchase"
+          },
+          "direction": {
+            "const": "debit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Banco Popular"
+        },
+        "template": {
+          "const": "popular.sinpe.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/local_transfer",
+        "properties": {
+          "kind": {
+            "const": "transfer"
+          },
+          "direction": {
+            "const": "credit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Banco Popular"
+        },
+        "template": {
+          "const": "popular.mobile.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/mobile_transfer",
+        "properties": {
+          "kind": {
+            "const": "transfer"
+          },
+          "direction": {
+            "const": "debit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Banco Popular"
+        },
+        "template": {
+          "const": "popular.account.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/account_minutes_ref25",
+        "properties": {
+          "kind": {
+            "const": "account_movement"
+          },
+          "direction": {
+            "enum": [
+              "credit",
+              "debit"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Banco Popular"
+        },
+        "template": {
+          "const": "popular.review.v1"
+        },
+        "status": {
+          "const": "needs_review"
+        }
+      }
+    },
+    {
+      "properties": {
+        "bank": {
           "const": "Promerica"
         },
         "template": {
@@ -778,6 +1128,171 @@
           "kind",
           "direction"
         ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Wink"
+        },
+        "template": {
+          "const": "wink.sinpe_received.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/mobile_minutes",
+        "properties": {
+          "kind": {
+            "const": "transfer"
+          },
+          "direction": {
+            "const": "credit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Wink"
+        },
+        "template": {
+          "const": "wink.sinpe_sent.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "transfer"
+          },
+          "direction": {
+            "const": "debit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Wink"
+        },
+        "template": {
+          "const": "wink.card.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "card_purchase"
+          },
+          "direction": {
+            "const": "debit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Wink"
+        },
+        "template": {
+          "const": "wink.payment.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "card_payment"
+          },
+          "direction": {
+            "const": "debit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Wink"
+        },
+        "template": {
+          "const": "wink.review.v1"
+        },
+        "status": {
+          "const": "needs_review"
+        }
       }
     }
   ],
