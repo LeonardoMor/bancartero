@@ -12,6 +12,25 @@ from bancartero.schema import schema
 TEMPLATES = {t.id: t for bank in discover() for t in bank.templates}
 
 
+@pytest.mark.parametrize("other", ["3500,00", "4500,00"])
+def test_bn_card_receipt(other: str) -> None:
+    msg = EmailMessage()
+    msg["From"] = "bncontacto@bncr.fi.cr"
+    msg["Subject"] = "X X X X"
+    labels = "Comprobante pago servicio Tarjeta Fecha Hora Recibo Moneda Monto Pagado"
+    # The plain part includes the table markup; layout numbers are not payment data.
+    msg.set_content(f'<table border="1"><tr><td>{labels}</td><td>3500,00</td></tr></table>')
+    msg.add_alternative(f"<p>{labels} {other}</p>", subtype="html")
+    [row] = parse(msg.as_bytes())
+    Draft202012Validator(schema()).validate(row)
+    assert row["template"] == "bn.payment.v1"
+    if other == "3500,00":
+        assert row["status"] == "ignored" and row["reason"] == "service_payment_receipt"
+    else:
+        assert row["status"] == "needs_review" and row["reason"] == "conflicting_bodies"
+    assert not row.keys() & {"amount", "currency", "direction", "reference", "_evidence"}
+
+
 @pytest.mark.parametrize(
     "template,subject,markers,status,reason",
     [

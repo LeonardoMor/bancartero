@@ -34,6 +34,33 @@ def voucher(
     return row
 
 
+def test_card_purchase_scheduled_payments_descriptor() -> None:
+    merchant = "EJEMPLO -PAGOS PROGRAMADOS CIUDAD"
+    body = (
+        VOUCHER.replace("MERCADO EJEMPLO CRI", merchant + " CR")
+        .replace("Compra realizada", "COMPRA realizada")
+        .replace("6 de Setiembre", "18 de Diciembre")
+        .replace("Sep 6", "Dic 18")
+        .replace("12:09 a.m.", "03:15")
+        .replace("00000002", "000000000042")
+        + " "
+        + HELP
+        + "."
+    )
+    plain = (
+        body.replace("PERSONA EJEMPLO", "*PERSONA EJEMPLO*")
+        .replace("COMPRA", "*COMPRA*")
+        .replace(merchant + " CR", f"*{merchant} CR*", 1)
+        .replace("18 de Diciembre de 2025", "*18 de Diciembre de 2025*")
+        .replace("03:15", "*03:15*", 1)
+    )
+    row = voucher(plain, body)
+    assert row["status"] == "parsed" and row["direction"] == "debit"
+    assert row["merchant"] == merchant and row["reference"] == "000000000042"
+    assert row["local_time"] == "2025-12-18T03:15" and row["amount"] == "3500.00"
+    assert voucher(plain, body.replace("000001", "000002"))["reason"] == "conflicting_bodies"
+
+
 def test_purchase() -> None:
     compact = (
         VOUCHER.replace("Compra realizada", "Comprarealizada")

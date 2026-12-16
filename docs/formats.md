@@ -57,11 +57,11 @@ The exact subject `Tu transacción fue procesada ¡Revisá tu comprobante!`, suc
 
 Times are local as printed, without an inferred offset. Notices cannot establish ownership, authenticity or final settlement.
 
-## Banco Nacional — Voucher Digital (fixture preview)
+## Banco Nacional — Voucher Digital
 
-`bn.voucher.v1` adapts [Movo’s template](https://github.com/jbrown230/Movo/blob/4352efcd7063722c6ae268f5d2318bd62d28ec61/web/src/domain/emailParser/templates/bnVoucher.js). Verified against public fictional examples, not a private mailbox. Only `bncontacto@bncr.fi.cr` with subject `Voucher Digital` is eligible. This is routing, not authentication.
+`bn.voucher.v1` adapts [Movo’s template](https://github.com/jbrown230/Movo/blob/4352efcd7063722c6ae268f5d2318bd62d28ec61/web/src/domain/emailParser/templates/bnVoucher.js). Checked against the upstream examples and an authorized sample. Only `bncontacto@bncr.fi.cr` with subject `Voucher Digital` is eligible. This is routing, not authentication.
 
-Require the purchase wording, repeated merchant and timestamp, masked card, numeric authorization and reference, explicit CRC or USD and a recognized footer. Preserve the local minute rather than inventing a time zone. The final three-letter country token is omitted from the merchant; the city is retained. Authorization and recipient are not exported. Other operations, including declines and refunds, require review. A purchase voucher is not proof of settlement.
+Require the purchase wording, repeated merchant and timestamp, masked card, numeric authorization and reference, explicit CRC or USD and a recognized footer. Preserve the local minute rather than inventing a time zone. The final country token (`CR` or three letters) is omitted from the merchant; the city is retained. Both the original AM/PM layout and the newer `COMPRA realizada` layout with repeated `HH:MM` use 8- or 12-digit references. Compare the full month with its Spanish or English abbreviation. A scheduled-payment descriptor in the repeated merchant name does not override the explicit purchase wording. Authorization and recipient are not exported. Other operations, including declines and refunds, require review. A purchase voucher is not proof of settlement.
 
 ## Banco Nacional — electronic transfers
 
@@ -111,23 +111,26 @@ The starting point was [Movo’s fictional examples](https://github.com/jbrown23
 
 Other issuers, other transfer formats, generic account movements, PDF vouchers, statements and forwarded messages are outside this preview. Do not interpret a missing event as proof that no transaction took place.
 
-## Non-transaction notices and review-only receipts
+## Non-posting notices and receipts
 
 These Bancartero classifiers use sender, subject and body markers checked in
 an authorized sample. They do not produce a movement or expose financial
-fields. `ignored` means no transaction, not that a security alert is unimportant.
+fields. `ignored` means no separate transaction to record, not that an alert is unimportant.
 
 - BAC, BN, Davivienda and Banco Popular: logins. Also BN statements and
   Davivienda and Banco Popular security changes. Matching transaction labels
   or currency indicators can prevent an ignore. These are layout checks, not
   a general classifier of free text.
-- BN service payments: the observed four-word subject shape and receipt
-  fields identify a candidate, not a funding account. BAC rewards redemptions
-  do not establish that a credit posted. Both stay in review.
+- BN service payments: ignore secondary receipts with the four-word subject
+  shape, service receipt fields and payment and card markers. Use the separate
+  transaction notice (such as `Voucher Digital`), not the receipt, as the source.
+  This is a layout rule, not a search for a matching voucher. Other recognized
+  receipts stay in review. Render literal HTML tables in the plain part before
+  comparing visible text so table attributes do not count as payment data.
+- BAC rewards redemptions do not establish that a credit posted and stay in review.
 - MultiMoney maintenance, restoration, data updates and exchange-rate
   comparisons stay in review. Quotes are not purchases or currency conversions.
 
 Compare decoded alternatives privately. Differences can result in
-`conflicting_bodies` even for a recognized notice. In particular, the observed
-BN service receipts and MultiMoney notices above had differing alternatives;
-no assumption is made that the differences are cosmetic.
+`conflicting_bodies` even for a recognized notice. This includes different
+visible payment values and the observed MultiMoney notice discrepancies.
