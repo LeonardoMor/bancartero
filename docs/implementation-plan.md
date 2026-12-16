@@ -56,7 +56,8 @@ Work in order. For every behavior, commit the smallest reproducible failing test
 - [x] Implement `src/bancartero/banks/promerica/card.py` independently of delivery, with positive and negative fixtures. Keep extraction logic and cases portable for a possible separate upstream contribution. No upstream PR without review.
 - [x] Add BAC SINPE and local destination receipts; see [coverage and limitations](formats.md).
 - [x] BAC payments and cardless withdrawal notices; Banco Nacional purchase voucher fixture preview.
-- [ ] Next priorities: Davivienda account, card and transfer alerts. Then evaluate BCR, Banco Popular and Wink by format. Test credit vs debit, self-transfers with incomplete counterpart data, reversals, multiple items per message and legitimate equal-value transactions. Never treat demo-only layouts as real support.
+- [x] Davivienda savings account and card fixture preview; two-account transfer receipts require review.
+- [ ] Next priorities: evaluate BCR, Banco Popular and Wink by format. Test credit vs debit, self-transfers with incomplete counterpart data, reversals, multiple items per message and legitimate equal-value transactions. Never treat demo-only layouts as real support.
 - [ ] Maintain `docs/formats.md`: bank, notice type, direction, currencies, test provenance, validation status and known gaps.
 
 **Exit:** each supported format has positive, negative and ambiguity cases plus an independently verified sample shape. Track parse coverage and false positives separately. Unverified templates cannot enable unattended use.

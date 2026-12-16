@@ -48,6 +48,16 @@ Require the purchase wording, repeated merchant and timestamp, masked card, nume
 
 `bn.dtr.v1` recognizes processed SINPE DTR confirmations but emits only `needs_review` / `unclear_direction`: a destination alone does not establish which side to book. Do not count it as another transaction.
 
+## Davivienda — fictional fixture preview
+
+Based on [Movo’s fictional notices](https://github.com/jbrown230/Movo/tree/4352efcd7063722c6ae268f5d2318bd62d28ec61/tests/fixtures/davivienda-html), not live mailbox samples. Only `bancavirtual@davivienda.cr` routes here. Subjects select layouts; dated account and purchase subjects must agree with the body date, not the exact notification time. A late notice across midnight requires review. Preserve local seconds, numeric reference and explicit CRC or USD. USD variants are synthetic.
+
+- `davivienda.account.v1`: explicit savings-account debit or credit, including interest. A SINPE concept alone does not identify the other party or prove ownership. Export only the account suffix, not the concept or customer name.
+- `davivienda.card.v1`: the merchant, location, authorization, masked card, reference and amount layout used for purchases. Export merchant and card suffix, not location or authorization. Free-text status checks are heuristic; the notice does not prove settlement.
+- `davivienda.transfer.v1`: two-account transfer receipts yield `needs_review` / `unclear_direction` only. Unlike Movo, do not infer ownership from matching names or book another credit from the destination alone.
+
+Other layouts (including login, device-change and cardless withdrawal notices) do not produce parsed movements.
+
 ## Not supported yet
 
 Other issuers, other transfer formats, generic account movements, PDF vouchers, statements and forwarded messages are outside this preview. Do not interpret a missing event as proof that no transaction took place.
