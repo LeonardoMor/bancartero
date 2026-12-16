@@ -1,9 +1,15 @@
+from dataclasses import replace
+
 from bancartero.banks import Bank
 
-from . import voucher
+from . import dtr, transfer, voucher
 
 BANK = Bank(
     name="Banco Nacional",
-    senders=frozenset({"bncontacto@bncr.fi.cr"}),
-    templates=(voucher.TEMPLATE,),
+    senders=frozenset({transfer.CONTACT, transfer.DIGITAL}),
+    templates=(
+        replace(voucher.TEMPLATE, senders=frozenset({transfer.CONTACT})),
+        transfer.TEMPLATE,
+        dtr.TEMPLATE,
+    ),
 )

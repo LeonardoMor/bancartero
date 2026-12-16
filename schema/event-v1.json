@@ -509,6 +509,95 @@
     {
       "properties": {
         "bank": {
+          "const": "Banco Nacional"
+        },
+        "template": {
+          "const": "bn.transfer.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/local_transfer",
+        "properties": {
+          "kind": {
+            "const": "transfer"
+          },
+          "direction": {
+            "const": "credit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Banco Nacional"
+        },
+        "template": {
+          "const": "bn.dtr.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "transfer"
+          },
+          "direction": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Banco Nacional"
+        },
+        "template": {
+          "const": "bn.review.v1"
+        },
+        "status": {
+          "const": "needs_review"
+        }
+      }
+    },
+    {
+      "properties": {
+        "bank": {
           "const": "Promerica"
         },
         "template": {

@@ -42,6 +42,12 @@ Times are local as printed, without an inferred offset. Notices cannot establish
 
 Require the purchase wording, repeated merchant and timestamp, masked card, numeric authorization and reference, explicit CRC or USD and a recognized footer. Preserve the local minute rather than inventing a time zone. The final three-letter country token is omitted from the merchant; the city is retained. Authorization and recipient are not exported. Other operations, including declines and refunds, require review. A purchase voucher is not proof of settlement.
 
+## Banco Nacional — electronic transfers
+
+`bn.transfer.v1` reports an incoming credit only for explicit transfers **to your account**. The static BNCR receipt uses `bncontacto@bncr.fi.cr`; dated receipts use `bncontactodigital@bncr.fi.cr`. The subject time must match the body to the second (legacy 12-hour subjects use month/day, not day/month). Output includes the destination suffix, reference, local time and CRC or USD amount, not names, account numbers or memo. USD is synthetic-tested only. Free-text contradiction checks are heuristic. The notice does not establish settlement or mailbox ownership.
+
+`bn.dtr.v1` recognizes processed SINPE DTR confirmations but emits only `needs_review` / `unclear_direction`: a destination alone does not establish which side to book. Do not count it as another transaction.
+
 ## Not supported yet
 
 Other issuers, other transfer formats, generic account movements, PDF vouchers, statements and forwarded messages are outside this preview. Do not interpret a missing event as proof that no transaction took place.
