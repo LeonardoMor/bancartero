@@ -17,6 +17,27 @@ def receipt(html: str) -> EmailMessage:
     return message
 
 
+@pytest.mark.parametrize(
+    "token",
+    ["123456", "123,456", "123 456", "123\xa0456", "123\u202f456", "123.456,00", "123456.0"],
+)
+def test_amount_formats(token: str) -> None:
+    from bancartero.parser import parse
+
+    [row] = parse(receipt(HTML.replace("123,456.78", token)).as_bytes())
+    assert row["amount"] == "123456.00" and row["amount_raw"] == token
+    SCHEMA.validate(row)
+
+
+def test_equivalent_amount_alternatives() -> None:
+    from bancartero.parser import parse
+
+    msg = receipt(HTML)
+    msg.add_alternative(HTML.replace("123,456.78", "123 456,78"), subtype="html")
+    [row] = parse(msg.as_bytes())
+    assert row["amount_raw"] == "123,456.78" and row["amount"] == "123456.78"
+
+
 def test_exact_receipt_is_an_outgoing_purchase() -> None:
     from bancartero.__main__ import parse
 
@@ -34,6 +55,7 @@ def test_exact_receipt_is_an_outgoing_purchase() -> None:
         "kind": "card_purchase",
         "direction": "debit",
         "amount": "123456.78",
+        "amount_raw": "123,456.78",
         "currency": "CRC",
         "instrument_last4": "0000",
         "merchant": "Mercado Ejemplo",
@@ -63,6 +85,14 @@ def test_exact_receipt_is_an_outgoing_purchase() -> None:
         ("0000</td>", "12345</td>"),
         ("CRC: 123,456.78", "CRC: 0.00"),
         ("CRC: 123,456.78", "CRC: 001.00"),
+        ("CRC: 123,456.78", "CRC: 123  456"),
+        ("CRC: 123,456.78", "CRC: 123<br>456"),
+        ("CRC: 123,456.78", "CRC: 123<br>,45"),
+        ("CRC: 123,456.78", "CRC: 123<br>.45"),
+        ("CRC: 123,456.78", "CRC: 123\t456"),
+        ("CRC: 123,456.78", "CRC: 123\n456"),
+        ("456.78</p>", "456.78</p><p>-JPY 1&nbsp;000</p>"),
+        ("CRC: 123,456.78", "CRC: 123.456"),
         ("CRC: 123,456.78", "USD: 123,456.78"),
         ("CRC: 123,456.78", "123,456.78"),
         ("CRC: 123,456.78", "CRC: 123,456.789"),

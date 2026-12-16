@@ -7,6 +7,7 @@ from hashlib import sha256
 
 from bancartero.banks import Template
 from bancartero.mail import HTMLText
+from bancartero.money import NUMBER, canonical, compact
 
 SENDERS = frozenset({"bcrtarjestcta@bancobcr.com"})
 _COLUMNS = "Fecha Autorización No.Referencia Monto Moneda Comercio Estado"
@@ -25,7 +26,7 @@ _FOOTER = re.compile(
 _ROW = re.compile(
     r"(?P<date>[0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2}) "
     r"([0-9]{6}(?:[0-9]{2})?) (?P<reference>[0-9]{12}) "
-    r"(?P<amount>(?:0|[1-9][0-9]{0,11}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,3})\.[0-9]{2}) "
+    rf"(?P<amount>{NUMBER}) "
     r"(?P<currency>COLONES|US DOLLAR|CORDOBA ORO|[A-Z]{3}) "
     r"(?P<merchant>[^:@]{1,120}) (?P<status>Aprobada|Negada)"
 )
@@ -39,7 +40,8 @@ _UNSAFE = re.compile(
 
 
 def _row(raw: str, suffix: str, *, html: bool) -> dict[str, str]:
-    line = " ".join(raw.split())
+    cells = tuple(compact(c) for c in raw.split("\t"))
+    line = " ".join(cells).strip()
     review = {"status": "needs_review", "reason": "invalid_card_purchase"}
     match = _ROW.fullmatch(line)
     if not match:
@@ -47,7 +49,7 @@ def _row(raw: str, suffix: str, *, html: bool) -> dict[str, str]:
     if "\t" in raw:
         # HTML marks the start of every cell; plain text uses tabs between cells.
         expected = ("", *match.groups()) if html else match.groups()
-        if tuple(" ".join(c.split()) for c in raw.split("\t")) != expected:
+        if cells != expected:
             return review
     merchant = match["merchant"]
     if (
@@ -57,10 +59,8 @@ def _row(raw: str, suffix: str, *, html: bool) -> dict[str, str]:
         or _UNSAFE.search(merchant)
     ):
         return review
-    amount = match["amount"].replace(",", "")
-    if amount == "0.00":
-        return review
     try:
+        amount = canonical(match["amount"], grouping=",", limit=12)
         stamp = datetime.strptime(match["date"], "%d/%m/%Y %H:%M:%S")
     except ValueError:
         return review
@@ -74,6 +74,7 @@ def _row(raw: str, suffix: str, *, html: bool) -> dict[str, str]:
     return {
         "status": "parsed",
         "amount": amount,
+        "amount_raw": match["amount"],
         "currency": currency,
         "merchant": merchant,
         "local_time": stamp.isoformat(),

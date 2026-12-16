@@ -13,15 +13,19 @@ por un monto de 5.000,00 CRC, por concepto de: prueba.
 El número de referencia es 0000001234"""
 
 
-def test_destination_credit() -> None:
+@pytest.mark.parametrize(
+    ("amount", "expected"), [("5.000,00", "5000.00"), ("5", "5.00"), ("5\xa0000,5", "5000.50")]
+)
+def test_destination_credit(amount: str, expected: str) -> None:
     from bancartero.banks.bac.local import parse_local
 
-    [event] = parse_local(NOTICE)
+    [event] = parse_local(NOTICE.replace("5.000,00", amount))
     assert event["status"] == "parsed"
     assert event["direction"] == "credit"
     assert event["local_time"] == "2024-02-29T09:31:00"
     assert event["account_last4"] == "0042"
-    assert event["amount"] == "5000.00" and event["currency"] == "CRC"
+    assert event["amount_raw"] == amount and event["currency"] == "CRC"
+    assert event["amount"] == expected
     assert event["reference"] == "0000001234"
     assert "PERSONA" not in str(event) and "prueba" not in str(event)
 
@@ -30,6 +34,7 @@ def test_destination_credit() -> None:
     "body",
     [
         NOTICE + NOTICE,
+        NOTICE.replace("prueba", "otro 2 000"),
         NOTICE + " Reversada",
         NOTICE.replace("5.000,00", "0,00"),
         NOTICE.replace("5.000,00", "5,000"),

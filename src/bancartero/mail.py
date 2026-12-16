@@ -7,6 +7,8 @@ from email.message import EmailMessage, MIMEPart
 from email.parser import BytesParser
 from html.parser import HTMLParser
 
+from .money import compact
+
 MAX_BYTES = 1_048_576
 
 
@@ -37,7 +39,8 @@ class _HTML(HTMLParser):
 
     def handle_data(self, data: str) -> None:
         if not self.hidden:
-            self.chunks.append(data.replace("\n", " ").replace("\r", " ").replace("\t", " "))
+            # Keep layout breaks distinct from a valid single grouping space in compact().
+            self.chunks.append(re.sub(r"[\r\n\t]+", "  ", data))
 
 
 def _decode(part: MIMEPart) -> str:
@@ -86,7 +89,7 @@ def _extract(part: MIMEPart, depth: int = 0) -> Iterator[str]:
             html.feed(text)
             html.close()
             lines = "".join(html.chunks).splitlines()
-            text = HTMLText("\n".join(" ".join(line.split()) for line in lines if line.strip()))
+            text = HTMLText("\n".join(compact(line) for line in lines if line.strip()))
             text.cell_lines = lines
         if not text.strip():
             raise ValueError

@@ -23,6 +23,7 @@ def test_card_payment(brand: str) -> None:
             "reference": "0012",
             "local_time": "2026-01-02T14:30:02",
             "amount": "100000.00",
+            "amount_raw": "100,000.00",
             "currency": "CRC",
         }
     ]
@@ -36,6 +37,13 @@ def test_matching_dollars() -> None:
     text = RECEIPT.replace("CRC", "USD").replace("100,000.00", "100000.00", 1)
     (row,) = TEMPLATE.parse(text)
     assert (row["amount"], row["currency"]) == ("100000.00", "USD")
+
+
+@pytest.mark.parametrize("paid", ["100,000", "100000.0", "100\xa0000,00"])
+def test_payment_formats(paid: str) -> None:
+    text = RECEIPT.replace("100,000.00", paid, 1).replace("100,000.00", "100.000,00")
+    [row] = TEMPLATE.parse(text)
+    assert (row["amount_raw"], row["amount"]) == (paid, "100000.00")
 
 
 def test_payment_scope() -> None:
@@ -53,7 +61,8 @@ def test_payment_scope() -> None:
         ("CRC", "USD"),
         ("1.00 Referencia", "500.00 Referencia"),
         ("100,000.00", "-100,000.00"),
-        ("100,000.00", "100000.0"),
+        ("100,000.00", "100000.001"),
+        ("100,000.00", "100.000"),
         ("100,000.00", "100,00.00"),
         ("CLIENTE", "CLIENTE USD 100.00"),
         ("CLIENTE", "---"),

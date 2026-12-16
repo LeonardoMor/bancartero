@@ -68,6 +68,7 @@ def test_card_rows() -> None:
         "instrument_last4": "0042",
         "reference": "000000000087",
         "amount": "1205.30",
+        "amount_raw": "1,205.30",
         "currency": "CRC",
         "merchant": "CAFÉ DEMO",
     }
@@ -76,6 +77,7 @@ def test_card_rows() -> None:
         "local_time": "2026-04-23T13:25:01",
         "reference": "000000000088",
         "amount": "0.01",
+        "amount_raw": "0.01",
         "currency": "USD",
         "merchant": "TIENDA DEMO",
     }
@@ -109,6 +111,8 @@ def test_mixed_rows(currency: str) -> None:
         ROW.replace("1,205.30", "0.00"),
         ROW.replace("1,205.30", "1,05.30"),
         ROW.replace("1,205.30", "1205.305"),
+        ROW.replace("1,205.30", "1.205"),
+        ROW.replace("1,205.30", "1234567890123"),
         ROW.replace("COLONES", ""),
         ROW.replace("CAFÉ DEMO", ""),
         ROW.replace("CAFÉ DEMO", "1234567890123"),
@@ -197,6 +201,8 @@ Esta transacción fue realizada el 23/04/2026 a las 9:01 AM"""
     assert row["template"] == "bcr.sinpe.v1"
     assert row["status"] == "needs_review" and row["reason"] == "missing_currency"
     assert not {"currency", "amount", "direction", "_evidence"} & row.keys()
+    [whole] = parse(message(body.replace(".50", "5000"), SINPE, SINPE_SUBJECT))
+    assert whole["reason"] == "missing_currency"
     other = body.replace(".50", "5,000.00").replace("\n", "<br>")
     [conflict] = parse(message(body, SINPE, SINPE_SUBJECT, other))
     assert conflict["reason"] == "conflicting_bodies"
@@ -210,9 +216,14 @@ def test_routing() -> None:
         assert event["template"] == "bcr.review.v1"
 
 
-def test_tabular_plain() -> None:
+@pytest.mark.parametrize(
+    ("token", "amount"), [("1,205", "1205.00"), ("1\xa0205,3", "1205.30"), ("205", "205.00")]
+)
+def test_tabular_plain(token: str, amount: str) -> None:
     row = "23/04/2026 13:24:05\t976532\t000000000087\t1,205.30\tCRC\tCAFÉ DEMO\tAprobada"
+    row = row.replace("1,205.30", token)
     [event] = parse(message(HEADER + row))
+    assert event["amount_raw"] == token and event["amount"] == amount
     assert event["currency"] == "CRC" and event["merchant"] == "CAFÉ DEMO"
     [bad] = parse(message(HEADER + row.replace("CRC\t", "\tCRC ")))
     assert bad["status"] == "needs_review"

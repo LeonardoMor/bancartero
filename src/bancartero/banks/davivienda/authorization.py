@@ -6,6 +6,7 @@ from hashlib import sha256
 from unicodedata import normalize
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, canonical, compact
 
 from .common import _UNSAFE
 
@@ -16,19 +17,19 @@ _NOTICE = re.compile(
     r"(?P<time>[0-9]{2}/[0-9]{2}/[0-9]{4}, a las [0-9]{2}:[0-9]{2}), "
     r"con la tarjeta DAVIVIENDA VISA DORA terminada en \*(?P<suffix>[0-9]{4}), "
     r"Autorización #(?P<auth>[0-9]{6}), Ref#(?P<ref>[0-9]{12}), en Colones por "
-    r"(?P<amount>(?:0|[1-9][0-9]{0,11})\.[0-9]{2}) "
+    rf"(?P<amount>{NUMBER}) "
     r"Para mayor información puede ingresar a Banca en Línea www\.davivienda\.cr "
     r"Para mayor información puede ingresar a nuestra Banca en Línea(?: -)+"
 )
 
 
 def parse_authorization(text: str) -> list[dict[str, str]]:
-    line = " ".join(normalize("NFC", text).split())
+    line = compact(normalize("NFC", text))
     if "Davivienda le informa de la transacción realizada en:" not in line:
         return []
     review = [{"status": "needs_review", "reason": "invalid_authorization"}]
     m = _NOTICE.fullmatch(line)
-    if not m or m["amount"] == "0.00":
+    if not m:
         return review
     merchant = m["merchant"]
     if (
@@ -40,6 +41,7 @@ def parse_authorization(text: str) -> list[dict[str, str]]:
     ):
         return review
     try:
+        amount = canonical(m["amount"], grouping=",", limit=12)
         stamp = datetime.strptime(m["time"], "%d/%m/%Y, a las %H:%M")
     except ValueError:
         return review
@@ -51,7 +53,8 @@ def parse_authorization(text: str) -> list[dict[str, str]]:
             "instrument_last4": m["suffix"],
             "reference": m["ref"],
             "currency": "CRC",
-            "amount": m["amount"],
+            "amount": amount,
+            "amount_raw": m["amount"],
             "_evidence": sha256(m["auth"].encode()).hexdigest(),
         }
     ]

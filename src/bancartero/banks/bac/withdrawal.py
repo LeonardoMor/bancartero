@@ -6,21 +6,20 @@ from hashlib import sha256
 from unicodedata import normalize
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, canonical, compact
 
-from .common import _FUTURE, _NEGATIVE, _money
+from .common import _FUTURE, _NEGATIVE
 
 _UNSAFE = re.compile(
     rf"{_FUTURE}|\b(?:no\b(?! responder)|pendiente|cancel|fall|revert|devuelt|estado|"
     r"monto|referencia|(?<!código de )retiro|retiró|retirad|completó|exitos|ejecutó|"
     r"validez|saldo|cuenta|comisión|débito|crédito|"
-    r"crc\b|usd\b|eur\b|colones|dólares)|[₡$€]|\d[.,]\d|:(?!//)",
+    r"crc\b|usd\b|eur\b|colones|dólares)|[₡$€]|\d(?:[.,]\d|\s+\d{3}\b)|:(?!//)",
     re.IGNORECASE,
 )
 
 _GREETING = r"Estimado\(a\) ([^:]{1,160}): BAC(?: Credomatic)? le informa "
-_AMOUNT = (
-    r"Monto: ((?:0|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}|[1-9][0-9]{0,14})\.[0-9]{2}) (CRC|USD) "
-)
+_AMOUNT = rf"Monto: ({NUMBER}) (?a:(CRC|USD)) "
 _DESCRIPTION = r"Descripción del código creado: ([^:]{1,80}?)"
 _STANDARD = re.compile(
     r" (?:¿Tiene dudas sobre esta transacción\? Puede encontrar ayuda y más información en "
@@ -71,7 +70,7 @@ _CREATED = re.compile(
 
 
 def parse_withdrawal(text: str, *, creation: bool = False) -> list[dict[str, str]]:
-    line = " ".join(normalize("NFC", text).split())
+    line = compact(normalize("NFC", text))
     line = line.removeprefix("Notificación de retiro sin tarjeta ")
     body = _STANDARD.sub("", line) if _STANDARD.search(line) else _SHORT.sub("", line)
     match = (
@@ -91,7 +90,7 @@ def parse_withdrawal(text: str, *, creation: bool = False) -> list[dict[str, str
     if any(_NEGATIVE.search(s) or _UNSAFE.search(s) for s in (name, detail)):
         return []
     try:
-        currency, amount = _money(f"{currency} {money}")
+        amount = canonical(money, grouping=",")
         if match.re is _CREATED:
             datetime.strptime(stamp, "%d/%m/%Y")
             return [
@@ -109,7 +108,8 @@ def parse_withdrawal(text: str, *, creation: bool = False) -> list[dict[str, str
             "status": "parsed",
             "_evidence": sha256(body.encode()).hexdigest(),
             "amount": amount,
-            "currency": currency,
+            "amount_raw": money,
+            "currency": currency.upper(),
             "local_time": local_time.isoformat(),
         }
     ]

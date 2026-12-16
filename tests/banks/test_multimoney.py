@@ -81,6 +81,7 @@ def test_transfer(text: str, direction: str, suffix: str, usd: bool) -> None:
     assert row["direction"] == direction and row["account_last4"] == suffix
     assert row["local_time"] == "2026-02-16T13:05:00" and row["reference"] == REF
     assert row["amount"] == "1250.50" and row["currency"] == ("USD" if usd else "CRC")
+    assert row["amount_raw"] == "1,250.50"
     assert "Ejemplo" not in str(row) and "CR0000" not in str(row)
 
 
@@ -109,6 +110,9 @@ def test_transfer(text: str, direction: str, suffix: str, usd: bool) -> None:
         CREDIT + " Operación incompleta",
         CREDIT.replace("¢", ""),
         DEBIT.replace("1,250.50", "0.00"),
+        CREDIT.replace("¢", "$"),
+        DEBIT.replace("1,250.50", "1234567890123"),
+        DEBIT.replace("1,250.50", "1.250"),
         DEBIT.replace("1,250.50", "125,0.50"),
         DEBIT.replace("1,250.50", "1,250.501"),
         DEBIT.replace("aplicó", "rechazó"),
@@ -123,6 +127,15 @@ def test_transfer(text: str, direction: str, suffix: str, usd: bool) -> None:
 )
 def test_unsafe(text: str) -> None:
     assert event(text)["status"] == "needs_review"
+
+
+@pytest.mark.parametrize(
+    "raw,amount",
+    [("1,250", "1250.00"), ("0,05", "0.05"), ("1\u202f250.5", "1250.50"), ("1250", "1250.00")],
+)
+def test_receipt_amount(raw: str, amount: str) -> None:
+    row = event(CREDIT.replace("1,250.50", raw))
+    assert (row["amount_raw"], row["amount"]) == (raw, amount)
 
 
 def test_alternatives() -> None:

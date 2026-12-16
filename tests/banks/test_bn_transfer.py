@@ -65,10 +65,17 @@ def test_credit(text: str, subject: str, sender: str) -> None:
         "direction": "credit",
         "currency": "CRC",
         "amount": "12500.50",
+        "amount_raw": "12500.50",
         "local_time": "2025-07-30T14:04:39",
         "account_last4": "1234",
         "reference": "00001234",
     }
+
+
+@pytest.mark.parametrize("token", ["12\u202f500,5", "12.500,50", "12 500.50"])
+def test_credit_amount(token: str) -> None:
+    row = event(BODY.replace("12500.50", token))
+    assert row["amount_raw"] == token and row["amount"] == "12500.50"
 
 
 def test_padded_subject() -> None:
@@ -124,6 +131,8 @@ def test_usd() -> None:
         ("Prueba 2", "Otro 500.00"),
         ("Prueba 2", "Pendiente"),
         ("Prueba 2", "DEVUELTA"),
+        ("12500.50", "12,500"),
+        ("12500.50", "1234567890123"),
         ("12500.50", "0.00"),
         ("12500.50", "-1.00"),
         ("12500.50", "1,25.00"),

@@ -49,6 +49,7 @@ def test_purchase(label: str, currency: str) -> None:
         reference="000000004321",
         merchant="LIBRERIA LUNA HEREDIA CR",
         amount="1234.56",
+        amount_raw="1,234.56",
         currency=currency,
     )
 
@@ -74,7 +75,8 @@ def test_short_notice(old: bool) -> None:
         )
     sender = "popularvisa@bancopopularinforma.fi.cr"
     subject = "Transacción Tarjeta Crédito BP"
-    [row] = mail(sender, subject, line)
+    [row] = mail(sender, subject, line.replace("1,234.56", "1,234"))
+    assert row["amount_raw"] == "1,234" and row["amount"] == "1234.00"
     assert (
         row["status"] == "parsed"
         and row["currency"] == "CRC"
@@ -106,6 +108,8 @@ def test_routing() -> None:
 @pytest.mark.parametrize(
     ("old", "new"),
     [
+        ("1,234.56", "1.234"),
+        ("1,234.56", "1234567890123"),
         ("1,234.56", "0.00"),
         ("1,234.56", "1,23.56"),
         ("Colones", "Euros"),
@@ -187,6 +191,7 @@ def test_transfer(subject: str, body: str, direction: str, template: str) -> Non
         local_time="2026-04-03T19:37:02",
         currency="CRC",
         amount="4321.50",
+        amount_raw="4,321.50",
         reference=REF,
         **({"account_last4": "4567"} if subject == IN else {}),
     )
@@ -280,6 +285,7 @@ def test_account(action: str, direction: str) -> None:
         local_time="2026-02-24T09:14",
         reference=REF,
         amount="7654.32",
+        amount_raw="7654.32",
         currency="CRC",
         account_last4="1234",
     )
@@ -310,3 +316,24 @@ def test_short_account_footer() -> None:
         "escribanos a popularenlinea@bp.fi.cr o bien ", ""
     )
     assert mail(NOTICE, ACCOUNT, body)[0]["direction"] == "debit"
+
+
+def test_amount_formats() -> None:
+    [card] = mail(CARD, PURCHASE, BODY.replace("1,234.56", "1.234,56"))
+    assert card["amount_raw"] == "1.234,56" and card["amount"] == "1234.56"
+    [account] = mail(NOTICE, ACCOUNT, ALERT.replace("7654.32", "7654"))
+    assert account["amount_raw"] == "7654" and account["amount"] == "7654.00"
+    [credit] = mail(NOTICE, IN, RECEIVED.replace("4,321.50", "4\u202f321,5"))
+    assert credit["amount_raw"] == "4\u202f321,5" and credit["amount"] == "4321.50"
+
+
+def test_mobile_amount_agreement() -> None:
+    body = (
+        SENT.replace("4,321.50", "4\xa0321,5", 1)
+        .replace("4,321.50", "4321.50", 1)
+        .replace("00.00", "0,0")
+    )
+    [row] = mail(NOTICE, OUT, body)
+    assert row["amount_raw"] == "4\xa0321,5" and row["amount"] == "4321.50"
+    for bad in (body.replace("4321.50", "4321.51"), body.replace("0,0", "0,1")):
+        assert mail(NOTICE, OUT, bad)[0]["status"] == "needs_review"

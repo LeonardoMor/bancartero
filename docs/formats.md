@@ -2,6 +2,14 @@
 
 Start each bank parser with a short origin comment. Link to the original file at the exact revision for ports, or identify original Bancartero work for independent parsers.
 
+## Monetary fields
+
+New parsed events include both strings. For example, `CRC 1 234,5` yields `"currency": "CRC", "amount": "1234.50", "amount_raw": "1 234,5"`.
+
+- `amount` is positive, ASCII digits only apart from a decimal point, with exactly two fractional digits. No grouping, sign, exponent or redundant leading zeros. Whole values gain `.00`; a single fractional digit gains a trailing zero. No binary floats, rounding or currency conversion. Use `direction` for the economic direction.
+- `amount_raw` is the decoded numeric token, excluding currency and surrounding labels. Keep its punctuation, spacing and fractional precision. For matching MIME alternatives, keep the first alternative's spelling. Conflicting values require review; layouts comparing the entire receipt as private evidence may also hold differences in formatting. Older v1 events may lack this field. Consumers with a bundled, closed schema should update it before reading new events.
+- Inputs may have no grouping or use consistent three-digit groups separated by commas, periods, single spaces, non-breaking spaces (U+00A0) or narrow non-breaking spaces (U+202F). A fraction uses a distinct comma or period followed by one or two digits. `1,234.56`, `1.234,56` and `1 234,56` all mean `1234.56`. With just one punctuation mark and three trailing digits, accept grouping only if the template establishes that convention; otherwise require review. Malformed groups, unsupported precision, zero and conflicting evidence are not purchases.
+
 ## BAC Credomatic — card purchases (offline preview)
 
 The initial parser targets the Spanish `Notificación de Transacción` layout. A header claiming one of the configured BAC senders selects the template; it **does not** authenticate the sender. The offline output is never suitable for unattended financial actions.
@@ -50,7 +58,7 @@ Require the purchase wording, repeated merchant and timestamp, masked card, nume
 
 ## MultiMoney Costa Rica
 
-Original templates for `multimoneycr@multimoney.com`. Preserve local seconds, not the email delivery time. Amounts use decimal points and optional comma grouping. Do not use the name, narrative or a bank reference as proof of account ownership.
+Original templates for `multimoneycr@multimoney.com`. Preserve local seconds, not the email delivery time. Amounts follow the shared monetary rules above. Do not use the name, narrative or a bank reference as proof of account ownership.
 
 - `multimoney.card.v1`: two CRC Visa purchase layouts (`Compraste con tu multimoney VISA`, `Tu compra fue realizada`). The purchase and total must agree; the installment and due date are not the purchase. These layouts supply neither a card suffix nor a transaction reference. Route separately for account confirmation. Reversals, cancellations, unsupported currencies and conflicting totals are not purchases.
 - `multimoney.transfer.v1`: `¡Transferencia Exitosa!` and `Transacción realizada` with explicit receipt of funds or a real-time debit applied to the recipient’s account. Require CRC/¢ or USD/$, local date and time and a 25-digit reference. For receipts both account currencies must agree with the amount; retain only the destination suffix. For debits retain the explicitly debited account suffix. Generic two-account notifications without a stated direction, mixed currencies and older undated receipts require review. Never infer direction from a memo or a matching name.

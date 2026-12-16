@@ -55,6 +55,7 @@ def test_purchase() -> None:
         "reference": "00000002",
         "currency": "CRC",
         "amount": "3500.00",
+        "amount_raw": "3500,00",
         "local_time": "2025-09-06T00:09",
     }
 
@@ -77,6 +78,8 @@ def test_purchase() -> None:
         ("CRC", "EUR"),
         ("3500,00", "0,00"),
         ("3500,00", "3,500"),
+        ("3500,00", "3.500"),
+        ("3500,00", "1234567890123"),
         ("3500,00", "3500,00 TOTAL: CRC 20,00"),
         ("000001", ""),
         ("00000002", "--"),
@@ -100,6 +103,12 @@ def test_bad_voucher(src: str, dst: str) -> None:
 )
 def test_conflicts(text: str) -> None:
     assert voucher(text)["status"] == "needs_review"
+
+
+@pytest.mark.parametrize("token", ["3500", "3\xa0500", "3.500,0"])
+def test_voucher_amount(token: str) -> None:
+    row = voucher(VOUCHER.replace("3500,00", token))
+    assert row["amount_raw"] == token and row["amount"] == "3500.00"
 
 
 def test_currency_and_noon() -> None:

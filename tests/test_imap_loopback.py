@@ -145,6 +145,7 @@ def test_readonly_wire(monkeypatch: pytest.MonkeyPatch) -> None:
                     item = json.loads(payload)
                     Draft202012Validator(schema(watch=True)).validate(item)
                     assert item["trust"] == "verified" and item["amount"] == "12450.00"
+                    assert item["amount_raw"] == "12,450.00"
                     assert (
                         "Received:" not in payload and "reader@example.invalid" not in payload
                     )

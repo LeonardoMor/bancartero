@@ -37,7 +37,7 @@ def records(raw: bytes) -> list[dict[str, object]]:
 def test_offline_cli() -> None:
     (event,) = records(FIXTURE)
     assert event["trust"] == "unverified"
-    assert event["amount"] == "12450.00"
+    assert event["amount"] == "12450.00" and event["amount_raw"] == "12,450.00"
     assert event["merchant"] == "Example Market"
     assert event["reference"] == "00012345"
     assert event["instrument_last4"] == "0000"

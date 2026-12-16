@@ -9,8 +9,9 @@ from hashlib import sha256
 from unicodedata import normalize
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, canonical, compact
 
-from .common import _FUTURE, _NEGATIVE, _date, _money
+from .common import _FUTURE, _NEGATIVE, _date
 
 _SUBJECT = "Notificación de Transferencia SINPE"
 _SUBJECTS = {
@@ -23,7 +24,7 @@ _REAL_TIME = r"BAC le comunica que la transferencia SINPE en tiempo real "
 _REFERENCE = r"con el número de referencia (?P<reference>[0-9]{25})"
 _IBAN = r"CR[0-9]{4}(?:[0-9]{12}|(?-i:X{12}))[0-9]{4}"
 _ACCOUNT = rf"cuenta IBAN (?P<account>{_IBAN}) "
-_AMOUNT = r"un monto de (?P<number>[0-9.,]+) (?P<unit>Colones|D[oó]lares|CRC|USD)"
+_AMOUNT = rf"un monto de (?P<number>{NUMBER}) (?P<unit>Colones|D[oó]lares|CRC|USD)"
 _VALUE = _ACCOUNT + "por " + _AMOUNT
 _SOURCE = r", (?P<action>debitando) su " + _ACCOUNT + _AMOUNT
 _STAMP = r"(?P<stamp>[0-9/]+ [0-9:]+ [ap]\. ?m\.)"
@@ -122,7 +123,7 @@ _QUANTITY = re.compile(
 
 
 def parse_sinpe(text: str) -> list[dict[str, str]]:
-    text = " ".join(normalize("NFC", text).split())
+    text = compact(normalize("NFC", text))
     if not re.search(
         rf"^(?:BAC San José )?{_SUBJECT}\b|"
         r"BAC (?:Credomatic )?le (?:comunica|informa) que (?:la|recibió una) transferencia SINPE\b",
@@ -154,10 +155,10 @@ def parse_sinpe(text: str) -> list[dict[str, str]]:
         if field and (_NEGATIVE.search(field) or _CONFLICT.search(field)):
             return review
     try:
-        code = {"colones": "CRC", "dolares": "USD", "crc": "CRC", "usd": "USD"}[
+        currency = {"colones": "CRC", "dolares": "USD", "crc": "CRC", "usd": "USD"}[
             match["unit"].lower().replace("ó", "o")
         ]
-        currency, amount = _money(f"{code} {match['number']}")
+        amount = canonical(match["number"])
         occurred_at = _date(match["stamp"].lower().replace(" a las ", " "))
         cycle = fields.get("cycle")
         if cycle and date.strptime(cycle, "%d/%m/%Y").isoformat() != occurred_at[:10]:
@@ -187,6 +188,7 @@ def parse_sinpe(text: str) -> list[dict[str, str]]:
             f"{name}\0{account}\0{destination}\0{concept}".encode()
         ).hexdigest(),
         "amount": amount,
+        "amount_raw": match["number"],
         "currency": currency,
         "occurred_at": occurred_at,
     }

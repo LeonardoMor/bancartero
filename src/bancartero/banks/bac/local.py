@@ -9,8 +9,9 @@ from hashlib import sha256
 from unicodedata import normalize
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, canonical, compact
 
-from .common import _FUTURE, _money
+from .common import _FUTURE
 
 _FOOTER = re.compile(
     r" Muchas Gracias\. Este mensaje es generado por un sistema automático, "
@@ -24,7 +25,7 @@ _UNSAFE = re.compile(
     rf"{_FUTURE}|"
     r"\b(?:no\b|rechaz|revers|anulad|pendiente|fallid|devolu|deneg|cancel|debit|acredit|"
     r"revert|reembols|negad|declin|fall|devuelt|sinpe|estado|d[eé]bito|cr[eé]dito|"
-    r"transferencia|cuenta|referencia|monto|crc\b|usd\b|eur\b|colones|d[oó]lares)|[₡$€]|\d[.,]\d",
+    r"transferencia|cuenta|referencia|monto|crc\b|usd\b|eur\b|colones|d[oó]lares)|[₡$€]|\d(?:[.,]\d|\s+\d{3}\b)",
     re.IGNORECASE,
 )
 
@@ -44,13 +45,13 @@ _RECEIPT = re.compile(
     r"electrónica a su cuenta N° ?\*{3,18}([0-9]{4})\. "
     r"La transferencia se realizó el día ([0-9]{2}-[0-9]{2}-[0-9]{4}) "
     r"a las ([0-9]{2}:[0-9]{2}:[0-9]{2}) horas; por un monto de "
-    r"([0-9.,]{4,22}) "
+    rf"({NUMBER}) "
     r"(CRC|USD), por concepto de: (.{1,200}?) El número de referencia es ([0-9]{1,25})\.?"
 )
 
 
 def parse_local(text: str) -> list[dict[str, str]]:
-    line = " ".join(normalize("NFC", text).split())
+    line = compact(normalize("NFC", text))
     match = _RECEIPT.fullmatch(_FOOTER.sub("", line))
     if not match:
         return []
@@ -61,10 +62,8 @@ def parse_local(text: str) -> list[dict[str, str]]:
         concept = re.sub(echo, "", concept.strip('"'), flags=re.IGNORECASE)
     if any(_UNSAFE.search(s) for s in (recipient or "", origin, concept)):
         return invalid
-    if not re.fullmatch(r"(?:0|[1-9][0-9]*(?:[.,][0-9]{3})*)[.,][0-9]{2}", money):
-        return invalid
     try:
-        _, amount = _money(f"{currency} {money}")
+        amount = canonical(money)
         stamp = datetime.strptime(f"{date} {time}", "%d-%m-%Y %H:%M:%S")
     except ValueError:
         return invalid
@@ -74,6 +73,7 @@ def parse_local(text: str) -> list[dict[str, str]]:
             "direction": "credit",
             "account_last4": suffix,
             "amount": amount,
+            "amount_raw": money,
             "currency": currency,
             "reference": reference,
             "local_time": stamp.isoformat(),

@@ -3,12 +3,13 @@ import re
 from datetime import datetime
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, canonical, compact
 
 _RECEIPT = re.compile(
     r"(?:\*\|MC:SUBJECT\|\* )?Transferencia recibida ¡Hola Winker! "
     r"Recibiste una transferencia SINPE a tu cuenta de ahorros Wink\. "
     r"Estos son los detalles de la transacción: "
-    r"\*?Monto recibido:\*? (?P<amount>(?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:,[0-9]{3})+)\.[0-9]{2}) "
+    rf"\*?Monto recibido:\*? (?P<amount>{NUMBER}) "
     r"(?P<unit>colones|dólares) \*?Cuenta de destino:\*? Cuenta de ahorros en (?P=unit) "
     r"\*?Número de comprobante:\*? (?P<reference>[0-9]{25}) "
     r"\*?Fecha y hora de la transferencia:\*? "
@@ -24,11 +25,15 @@ _RECEIPT = re.compile(
 
 
 def parse_received(text: str) -> list[dict[str, str]]:
-    text = " ".join(text.split())
+    text = compact(text)
     if "Recibiste una transferencia SINPE" not in text:
         return []
     match = _RECEIPT.fullmatch(text)
-    if not match or match["amount"] == "0.00":
+    if not match:
+        return [{"status": "needs_review", "reason": "invalid_receipt"}]
+    try:
+        amount = canonical(match["amount"], grouping=",")
+    except ValueError:
         return [{"status": "needs_review", "reason": "invalid_receipt"}]
     try:
         when = datetime.strptime(match["stamp"], "%d/%m/%Y, %I:%M %p")
@@ -37,7 +42,8 @@ def parse_received(text: str) -> list[dict[str, str]]:
     return [
         {
             "status": "parsed",
-            "amount": match["amount"].replace(",", ""),
+            "amount": amount,
+            "amount_raw": match["amount"],
             "currency": "CRC" if match["unit"] == "colones" else "USD",
             "reference": match["reference"],
             "local_time": when.isoformat(timespec="minutes"),

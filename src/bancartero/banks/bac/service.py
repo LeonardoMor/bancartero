@@ -6,19 +6,21 @@ from hashlib import sha256
 from unicodedata import normalize
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, canonical, compact
 
-from .common import _FUTURE, _NEGATIVE, _money
+from .common import _FUTURE, _NEGATIVE
 
 _HEADER = "Comprobante Pago de Servicios Comprobante de pago de servicios"
 _RECEIPT = re.compile(
     r"Estimado\s*\(a\) cliente: Se ha realizado un pago de servicio de "
     r"(?P<service>[^:]{1,100}) desde Banca (?:Móvil|en Línea)\. "
     r"A continuación le adjuntamos el comprobante de pago: Alias: [^:]{0,80} ?"
-    r"Descripción: (?P<description>[^:]{0,100}) ?(?:Teléfono: [0-9]{8} Monto a Cargar \(CRC\): (?P<load>[0-9]{1,10})|"
+    r"Descripción: (?P<description>[^:]{0,100}) ?(?:Teléfono: [0-9]{8} "
+    rf"Monto a Cargar \(CRC\): (?P<load>{NUMBER})|"
     r"Código de cliente: (?P<client>[0-9]{1,16})|Servicio: [0-9]+ Contrato: (?P<contract>[0-9]{1,16})) "
     r"Fecha de pago: (?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}) "
     r"Número de autorización: (?P<ref>[0-9]{9}) Forma de pago: (?:\*{18}|\*{5}|[0-9]{5})(?P<last>[0-9]{4}) "
-    r"Monto: (?P<amount>[0-9,]+\.[0-9]{2}) CRC"
+    rf"Monto: (?P<amount>{NUMBER}) CRC"
     r"(?(client) Cliente: (?P=client))(?(contract) Contrato: (?P=contract))",
     re.IGNORECASE,
 )
@@ -38,7 +40,7 @@ _UNSAFE = re.compile(
 
 
 def parse_service(text: str) -> list[dict[str, str]]:
-    line = " ".join(normalize("NFC", text).split())
+    line = compact(normalize("NFC", text))
     if not line.casefold().startswith(_HEADER.casefold()):
         return []
     review = [{"status": "needs_review", "reason": "invalid_service_payment"}]
@@ -52,8 +54,8 @@ def parse_service(text: str) -> list[dict[str, str]]:
     if bool(match["load"]) != match["service"].lower().startswith("recarga "):
         return review
     try:
-        currency, amount = _money("CRC " + match["amount"])
-        if match["load"] and amount != _money("CRC " + match["load"])[1]:
+        amount = canonical(match["amount"], grouping=",")
+        if match["load"] and amount != canonical(match["load"], limit=10):
             return review
         stamp = datetime.fromisoformat(match["date"])
     except ValueError:
@@ -61,8 +63,9 @@ def parse_service(text: str) -> list[dict[str, str]]:
     return [
         {
             "status": "parsed",
-            "currency": currency,
+            "currency": "CRC",
             "amount": amount,
+            "amount_raw": match["amount"],
             "reference": match["ref"],
             "account_last4": match["last"],
             "local_time": stamp.isoformat(timespec="milliseconds"),

@@ -5,11 +5,11 @@ from hashlib import sha256
 
 from bancartero.banks import Template
 from bancartero.banks.multimoney.status import UNSAFE_STATUS
+from bancartero.money import NUMBER, canonical, compact
 
 _FIRST = "Compraste con tu multimoney VISA"
 _SECOND = "Tu compra fue realizada"
 _DATE = r"[0-9]{2}-[0-9]{2}-[0-9]{4}"
-_MONEY = r"¢(?:0|[1-9][0-9]{0,11}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,3})\.[0-9]{2}"
 _UNSAFE = re.compile(
     UNSAFE_STATUS
     + r"|hiciste una compra|tu compra fue realizada|nueva cuota|(?:fecha|comercio)\s*:|"
@@ -21,8 +21,8 @@ _CARD = re.compile(
     r"(?(new)! Aquí te compartimos los detalles de tu compra con MultiMoney Visa:"
     r"|, Hiciste una compra con tu multimoney VISA) "
     rf"Fecha: (?P<time>{_DATE}, [0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}) "
-    rf"Monto (?(new)de la )compra: (?P<amount>{_MONEY}) Monto total: (?P=amount) "
-    rf"Comercio: (?P<merchant>[^:@]{{1,120}}) Nueva cuota: {_MONEY} "
+    rf"Monto (?(new)de la )compra: ¢(?P<amount>{NUMBER}) Monto total: ¢(?P<total>{NUMBER}) "
+    rf"Comercio: (?P<merchant>[^:@]{{1,120}}) Nueva cuota: ¢(?P<installment>{NUMBER}) "
     rf"Fecha de pago (?(new)de la )nueva cuota(?(new)(?P<star>\*)?): (?P<due>{_DATE}) "
     r"(?(star)\*La cuota puede variar en caso de tener montos flotantes\. )"
     r"¿No (?(new)reconocés esta compra|fuiste vos)\?(?: |$)"
@@ -30,12 +30,12 @@ _CARD = re.compile(
 
 
 def parse(text: str) -> list[dict[str, str]]:
-    line = " ".join(text.split())
+    line = compact(text)
     if "Hiciste una compra" not in line and _SECOND not in line:
         return []
     review = [{"status": "needs_review", "reason": "invalid_card_purchase"}]
     m = _CARD.match(line)
-    if not m or m["amount"] == "¢0.00":
+    if not m:
         return review
     merchant = m["merchant"]
     if (
@@ -49,6 +49,11 @@ def parse(text: str) -> list[dict[str, str]]:
     ):
         return review
     try:
+        amount = canonical(m["amount"], grouping=",", limit=12)
+        if amount != canonical(m["total"], grouping=",", limit=12):
+            return review
+        if not re.fullmatch(r"0(?:[.,]00?)?", m["installment"]):
+            canonical(m["installment"], grouping=",", limit=12)
         stamp = datetime.strptime(m["time"], "%d-%m-%Y, %H:%M:%S")
         datetime.strptime(m["due"], "%d-%m-%Y")
     except ValueError:
@@ -57,7 +62,8 @@ def parse(text: str) -> list[dict[str, str]]:
         {
             "status": "parsed",
             "currency": "CRC",
-            "amount": m["amount"][1:].replace(",", ""),
+            "amount": amount,
+            "amount_raw": m["amount"],
             "merchant": merchant,
             "local_time": stamp.isoformat(),
             "_evidence": sha256(m[0].rstrip().encode()).hexdigest(),

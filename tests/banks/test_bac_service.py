@@ -37,6 +37,12 @@ def test_service(method: str) -> None:
     assert "Ejemplo" not in str(row) and method not in str(row)
 
 
+@pytest.mark.parametrize("amount", ["1,500", "1\u202f500,0"])
+def test_repeated_amount(amount: str) -> None:
+    row = event(NOTICE.replace("1500", "1.500,00").replace("1,500.00", amount))
+    assert (row["amount_raw"], row["amount"]) == (amount, "1500.00")
+
+
 @pytest.mark.parametrize("change", ["Monto: 1.00 CRC", "Rechazado", "Pendiente", "otro"])
 def test_trailer(change: str) -> None:
     assert event(NOTICE + " " + change)["status"] == "needs_review"
@@ -46,6 +52,8 @@ def test_trailer(change: str) -> None:
     ("old", "new"),
     [
         ("1500", "1400"),
+        ("1500", "1 500,01"),
+        ("1,500.00", "1.500"),
         ("1,500.00", "0.00"),
         ("CRC", "EUR"),
         ("*****0012", "0012"),
@@ -75,4 +83,5 @@ def test_utility(detail: str, echo: str) -> None:
         .replace("CRC\n", "CRC " + echo + "\n")
     )
     assert event(text)["status"] == "parsed"
+    assert event(text.replace("1,500.00", "1 500"))["amount_raw"] == "1 500"
     assert event(text.replace("CRC " + echo, "CRC " + echo + "0"))["status"] == "needs_review"

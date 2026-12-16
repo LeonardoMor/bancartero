@@ -5,15 +5,16 @@ import re
 from hashlib import sha256
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, compact
 
 SENDERS = frozenset({"mensajero@bancobcr.com"})
 
 
 def parse(text: str) -> list[dict[str, str]]:
-    line = " ".join(text.split())
+    line = compact(text)
     if not line.startswith("Transacción SINPE MÓVIL ") or "Monto:" not in line:
         return []
-    missing = re.search(r"\bMonto: [0-9,]*\.[0-9]{2} Motivo:", line)
+    missing = re.search(rf"\bMonto: (?:{NUMBER}|\.[0-9]{{2}}) Motivo:", line)
     return [
         {
             "status": "needs_review",

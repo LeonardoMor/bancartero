@@ -2,13 +2,14 @@
 import re
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, compact
 
-from .common import MONEY, NOTICES, fields
+from .common import NOTICES, fields
 
 _ACCOUNT = re.compile(
     r"Estimado \(a\) (?P<name>[^:@]{1,100}): El Banco Popular le informa que se le "
     r"(?P<action>acredito a|debito de) su cuenta \*{6}(?P<account>[0-9]{4}), "
-    rf"un monto de (?P<amount>{MONEY}) en moneda (?P<currency>CRC|USD) a las "
+    rf"un monto de (?P<amount>{NUMBER}) en moneda (?P<currency>CRC|USD) a las "
     r"(?P<time>[0-9]{2}:[0-9]{2} del dia [0-9]{2} [A-Z]{3} [0-9]{4}), "
     r"codigo de transaccion (?P<reference>[0-9]{25})\. Cualquier consulta o duda sobre la "
     r"transaccion, (?:escribanos a popularenlinea@bp\.fi\.cr o bien )?comuniquese al telefono "
@@ -17,7 +18,7 @@ _ACCOUNT = re.compile(
 
 
 def parse(text: str) -> list[dict[str, str]]:
-    line = " ".join(text.split())
+    line = compact(text)
     if "su cuenta" not in line:
         return []
     return fields(line, _ACCOUNT, "%H:%M del dia %d %b %Y")

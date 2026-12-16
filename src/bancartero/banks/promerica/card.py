@@ -7,6 +7,7 @@ import re
 from datetime import datetime
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, canonical
 
 _MONTHS: list[str] = [
     "ene",
@@ -45,6 +46,9 @@ def parse_receipt(text: str) -> list[dict[str, str]]:
         return []
     if lines[start - 1] != "Te compartimos el detalle:":
         return []
+    # A line break may split the amount. Never accept just its first fragment.
+    if any(re.match(r"[\d.,+−-]", line) for line in lines[end + 2 :]):
+        return []
     # Extra transaction fields mean this is not the recognized purchase layout.
     for line in lines[: start - 2] + lines[end + 2 :]:
         if line == "Descargá nuestra nueva App: Promerica Móvil":
@@ -67,7 +71,7 @@ def parse_receipt(text: str) -> list[dict[str, str]]:
     if re.search(r"\bcr[eé]ditos?\b", "\n".join(lines[: end + 2] + [footer]), re.IGNORECASE):
         return []
     outside = lines[: end + 1] + lines[end + 2 :]
-    number = r"[0-9]+(?:[., ][0-9]+)*"
+    number = r"[0-9]+(?:[.,\s]+[0-9]+)*"
     for line in outside:
         match = re.fullmatch(
             rf"(?:[+-]\s*)?(?:([a-z]{{3}})\s*(?::\s*)?(?:[+-]\s*)?{number}"
@@ -120,12 +124,11 @@ def parse_receipt(text: str) -> list[dict[str, str]]:
     date = re.fullmatch(
         r"([0-9]{2}) ([a-z]{3}) ([0-9]{4}) / ([0-9]{2}):([0-9]{2})", stamp.lower()
     )
-    money = re.fullmatch(
-        r"CRC: ((?:0|[1-9][0-9]{0,2}(?:,[0-9]{3})*)\.[0-9]{2})", lines[end + 1]
-    )
-    if not date or not money or money[1] == "0.00":
+    money = re.fullmatch(rf"CRC: ({NUMBER})", lines[end + 1])
+    if not date or not money:
         return []
     try:
+        amount = canonical(money[1], grouping=",")
         month = _MONTHS.index(date[2]) + 1
         local = datetime(int(date[3]), month, int(date[1]), int(date[4]), int(date[5]))
     except ValueError:
@@ -133,7 +136,8 @@ def parse_receipt(text: str) -> list[dict[str, str]]:
     return [
         {
             "status": "parsed",
-            "amount": money[1].replace(",", ""),
+            "amount": amount,
+            "amount_raw": money[1],
             "currency": "CRC",
             "merchant": merchant,
             "_category": category,
