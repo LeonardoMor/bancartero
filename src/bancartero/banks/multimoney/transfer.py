@@ -1,4 +1,4 @@
-"""Original MultiMoney receipts: explicit reception or applied real-time debit."""
+"""MultiMoney receipts, confirmed Smart deposits and applied real-time debits."""
 
 import re
 from datetime import datetime
@@ -25,14 +25,15 @@ _ACCOUNTS = (
     rf" Cuenta origen: Titular: {_HOLDER} Cuenta: {_SOURCE}"
     rf" Cuenta destino: Titular: {_HOLDER} Cuenta: {_DEST}"
 )
+_RECEIPT = r"Concepto: (?P<concept>[^:@]{1,180}) " + _SUMMARY + _ACCOUNTS
 _CREDIT = re.compile(
     _HELLO
     + r"Recepción de fondos (?:Aquí más detalles sobre la transferencia realizada: Resumen de operación: |"
     + _DETAILS
-    + r")Concepto: [^:@]{1,180} "
-    + _SUMMARY
-    + _ACCOUNTS
+    + ")"
+    + _RECEIPT
 )
+_NOTICE = re.compile(_HELLO + "Notificación de transferencia " + _DETAILS + _RECEIPT)
 _DEBIT = re.compile(
     _HELLO
     + r"Notificación de transferencia Te informamos que se aplicó un débito en tiempo real a tu cuenta\. "
@@ -73,6 +74,10 @@ def parse_transfer(text: str) -> list[dict[str, str]]:
     match = (_LEGACY if legacy else _CREDIT).match(line)
     if not match and not legacy:
         match = _DEBIT.match(line)
+    if not match and not legacy:
+        notice = _NOTICE.match(line)
+        if notice and "INVERSIÓN VISTA SMART" in notice["concept"]:
+            match = notice
     if not match:
         if (
             line.startswith(_CURRENT)
