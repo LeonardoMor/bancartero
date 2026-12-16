@@ -2,23 +2,47 @@
 
 from .banks import discover
 
+_LAST4 = {"type": "string", "pattern": "^[0-9]{4}$"}
+_MINUTES = "[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]"
+_TIME = _MINUTES + "(:[0-5][0-9])?"
+_OFFSET = {"type": "string", "pattern": "^" + _TIME + "-06:00$"}
 _SHAPES = {
-    "offset_card": {
+    "card": {
         "properties": {
-            "occurred_at": {
-                "type": "string",
-                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?-06:00$",
-            }
+            "instrument_last4": _LAST4,
+            "merchant": {"type": "string", "minLength": 1},
         },
+        "required": ["instrument_last4", "merchant"],
+    },
+    "transfer": {
+        "properties": {
+            "account_last4": _LAST4,
+            "reference": {"type": "string", "pattern": "^[0-9]+$"},
+        },
+        "required": ["account_last4", "reference"],
+    },
+    "offset_transfer": {
+        "$ref": "#/$defs/transfer",
+        "properties": {"occurred_at": _OFFSET, "counterparty_account_last4": _LAST4},
+        "required": ["occurred_at"],
+    },
+    "local_transfer": {
+        "$ref": "#/$defs/transfer",
+        "properties": {
+            "local_time": {"type": "string", "pattern": "^" + _MINUTES + ":[0-5][0-9]$"},
+        },
+        "required": ["local_time"],
+    },
+    "offset_card": {
+        "$ref": "#/$defs/card",
+        "properties": {"occurred_at": _OFFSET},
         "required": ["occurred_at"],
     },
     "local_receipt": {
+        "$ref": "#/$defs/card",
         "properties": {
             "currency": {"const": "CRC"},
-            "local_time": {
-                "type": "string",
-                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]$",
-            },
+            "local_time": {"type": "string", "pattern": "^" + _MINUTES + "$"},
             "reference": {"type": "string", "pattern": "^[0-9]{10}$"},
         },
         "required": ["local_time", "reference"],
@@ -46,7 +70,9 @@ def schema() -> dict[str, object]:
                         "$ref": f"#/$defs/{template.shape}",
                         "properties": {
                             "kind": {"const": template.kind},
-                            "direction": {"const": template.direction},
+                            "direction": {"enum": ["credit", "debit"]}
+                            if template.direction == "from_row"
+                            else {"const": template.direction},
                         },
                         "required": ["kind", "direction"],
                     },
@@ -83,11 +109,9 @@ def schema() -> dict[str, object]:
                     "type": "string",
                     "pattern": "^(?!0\\.00$)(0|[1-9][0-9]*)\\.[0-9]{2}$",
                 },
-                "instrument_last4": {"type": "string", "pattern": "^[0-9]{4}$"},
-                "merchant": {"type": "string", "minLength": 1},
                 "reference": {"type": "string", "minLength": 1},
             },
-            "required": ["currency", "amount", "instrument_last4", "merchant"],
+            "required": ["currency", "amount"],
         },
         "else": {
             "properties": {"reason": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}},

@@ -24,7 +24,68 @@
   ],
   "unevaluatedProperties": false,
   "$defs": {
+    "card": {
+      "properties": {
+        "instrument_last4": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$"
+        },
+        "merchant": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "instrument_last4",
+        "merchant"
+      ]
+    },
+    "transfer": {
+      "properties": {
+        "account_last4": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$"
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        }
+      },
+      "required": [
+        "account_last4",
+        "reference"
+      ]
+    },
+    "offset_transfer": {
+      "$ref": "#/$defs/transfer",
+      "properties": {
+        "occurred_at": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?-06:00$"
+        },
+        "counterparty_account_last4": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$"
+        }
+      },
+      "required": [
+        "occurred_at"
+      ]
+    },
+    "local_transfer": {
+      "$ref": "#/$defs/transfer",
+      "properties": {
+        "local_time": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+        }
+      },
+      "required": [
+        "local_time"
+      ]
+    },
     "offset_card": {
+      "$ref": "#/$defs/card",
       "properties": {
         "occurred_at": {
           "type": "string",
@@ -36,6 +97,7 @@
       ]
     },
     "local_receipt": {
+      "$ref": "#/$defs/card",
       "properties": {
         "currency": {
           "const": "CRC"
@@ -98,6 +160,99 @@
     {
       "properties": {
         "bank": {
+          "const": "BAC"
+        },
+        "template": {
+          "const": "bac.sinpe.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review",
+            "ignored"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/offset_transfer",
+        "properties": {
+          "kind": {
+            "const": "transfer"
+          },
+          "direction": {
+            "enum": [
+              "credit",
+              "debit"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "BAC"
+        },
+        "template": {
+          "const": "bac.local.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/local_transfer",
+        "properties": {
+          "kind": {
+            "const": "transfer"
+          },
+          "direction": {
+            "const": "credit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "BAC"
+        },
+        "template": {
+          "const": "bac.review.v1"
+        },
+        "status": {
+          "const": "needs_review"
+        }
+      }
+    },
+    {
+      "properties": {
+        "bank": {
           "const": "Promerica"
         },
         "template": {
@@ -153,14 +308,6 @@
         "type": "string",
         "pattern": "^(?!0\\.00$)(0|[1-9][0-9]*)\\.[0-9]{2}$"
       },
-      "instrument_last4": {
-        "type": "string",
-        "pattern": "^[0-9]{4}$"
-      },
-      "merchant": {
-        "type": "string",
-        "minLength": 1
-      },
       "reference": {
         "type": "string",
         "minLength": 1
@@ -168,9 +315,7 @@
     },
     "required": [
       "currency",
-      "amount",
-      "instrument_last4",
-      "merchant"
+      "amount"
     ]
   },
   "else": {

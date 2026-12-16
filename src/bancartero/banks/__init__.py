@@ -14,9 +14,10 @@ class Template:
     parse: Callable[[str], list[dict[str, str]]]
     kind: str
     direction: str
-    shape: Literal["offset_card", "local_receipt"]
-    subject: str | None = None
+    shape: Literal["offset_card", "local_receipt", "offset_transfer", "local_transfer"]
+    subject: str | Callable[[str], bool] | None = None
     can_ignore: bool = False
+    senders: frozenset[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -55,6 +56,15 @@ def discover() -> list[Bank]:
                 raise ValueError(f"Invalid or duplicate sender: {sender}")
             senders.add(sender)
         for template in bank.templates:
+            if template.senders is not None and not (
+                template.senders and template.senders <= bank.senders
+            ):
+                raise ValueError(f"Invalid template senders: {template.id}")
+            if template.direction == "from_row" and template.shape not in (
+                "offset_transfer",
+                "local_transfer",
+            ):
+                raise ValueError(f"Invalid row direction: {template.id}")
             if not template.kind.strip() or not template.direction.strip():
                 raise ValueError(f"Missing transaction metadata: {template.id}")
             if template.id in ids or not re.fullmatch(
