@@ -28,4 +28,14 @@ To roll back, stop all writers again. Preserve the failed state separately. Use 
 
 CI builds the same checkout separately for Linux AMD64 and ARM64 (emulated via QEMU on disposable runners). It checks the image architecture, runtime UID, Compose restrictions, bank registry, both schemas, fixture output and license files. A failed or skipped architecture blocks release. The reusable image workflow has read-only permissions, no registry login and a disabled publication job. Pushing a tag publishes nothing.
 
-Before any release, review [coverage limits](formats.md), source history, image layers and notices, test stop/restart with retained state, and obtain explicit owner approval for the exact version tag and destination. Repository and package visibility require separate decisions. Only after approval should a reviewed publishing change target GHCR. Verify both platforms in the published manifest, digest, package visibility and a clean pull on each target before declaring a release.
+Run the same gate from the checkout against a local build (use `arm64` on ARM):
+
+```sh
+PYTHONPATH=src uv run --locked --no-dev python tests/smoke_image.py bancartero:test amd64
+```
+
+The check reads `docker image save` without unpacking files onto the host. After the pinned Python base's four layers, it checks each application layer against the checkout: work directory, notices, schema and tracked runtime Python files only. Extra files (including replay tools and tests), links and deletions fail even if hidden later. Review the layer boundary when changing the base or Dockerfile; this is not base-image verification.
+
+With networking disabled, the check substitutes a fictional mailbox only at `watch.connect`. It interrupts the watcher with SIGINT (exit 130), restarts against the saved SQLite checkpoint and checks that the same single event is delivered once to a private file. These disposable bind mounts use the local runner's UID/GID to preserve ownership checks; the offline commands use the image default. No Gmail access or credentials are needed.
+
+Before any release, review [coverage limits](formats.md), source history, image layers and notices, and obtain explicit owner approval for the exact version tag and destination. Repository and package visibility require separate decisions. Only after approval should a reviewed publishing change target GHCR. Verify both platforms in the published manifest, digest, package visibility and a clean pull on each target before declaring a release.

@@ -2,6 +2,17 @@
 
 Start each bank parser with a short origin comment. Link to the original file at the exact revision for ports, or identify original Bancartero work for independent parsers.
 
+## Coverage and currencies
+
+All layouts below have fictional test cases. Only explicitly noted checks used
+private mail; those checks do not validate every currency, sender or variant.
+The lists describe what a successful parse can emit, not settlement or account
+ownership. Review-only and ignored notices do not emit an amount or currency.
+
+- CRC only: BAC service, Promerica card, Davivienda authorization, MultiMoney card and Banco Popular mobile.
+- CRC or USD: BAC card, SINPE, local transfer, payment and withdrawal; BN voucher and incoming transfer; Davivienda account and card; MultiMoney transfer; BCR card; Banco Popular card, account and incoming SINPE; Wink incoming SINPE.
+- No financial output: BAC withdrawal code, BN DTR, Davivienda two-account transfer, BCR SINPE, Wink outgoing SINPE, payment and card.
+
 ## Monetary fields
 
 New parsed events include both strings. For example, `CRC 1 234,5` yields `"currency": "CRC", "amount": "1234.50", "amount_raw": "1 234,5"`.
@@ -14,7 +25,7 @@ New parsed events include both strings. For example, `CRC 1 234,5` yields `"curr
 
 The initial parser targets the Spanish `Notificación de Transacción` layout. A header claiming one of the configured BAC senders selects the template; it **does not** authenticate the sender. The offline output is never suitable for unattended financial actions.
 
-Coverage is based on synthetic MIME, not an audit of a customer's mailbox. The BAC template adapts [Movo's parser](https://github.com/jbrown230/Movo/blob/4352efcd7063722c6ae268f5d2318bd62d28ec61/web/src/domain/emailParser/templates/bacCard.js). Important differences:
+Coverage is based on synthetic MIME, not an audit of a customer's mailbox. `bac.card.v1` adapts [Movo's parser](https://github.com/jbrown230/Movo/blob/4352efcd7063722c6ae268f5d2318bd62d28ec61/web/src/domain/emailParser/templates/bacCard.js). Important differences:
 
 - Use explicit currency and exact positive amounts rather than inferring CRC or rounding a float. Support CRC and USD purchases; no exchange-rate conversion.
 - Use the purchase time in Costa Rica, not email receipt time. Do not substitute noon for a missing time. Keep the card suffix separate from merchant text.

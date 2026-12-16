@@ -1,3 +1,6 @@
+# Adapted from Movo’s Davivienda template (MIT; see THIRD_PARTY_NOTICES).
+# https://github.com/jbrown230/Movo/blob/4352efcd7063722c6ae268f5d2318bd62d28ec61/web/src/domain/emailParser/templates/daviviendaTransfer.js
+
 """Both accounts are shown, but the notice does not identify the reader's side."""
 
 import re

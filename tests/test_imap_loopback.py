@@ -4,7 +4,6 @@ import json
 import re
 import socket
 import ssl
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -79,44 +78,14 @@ def serve(listener: socket.socket, context: ssl.SSLContext, raw: bytes) -> list[
 
 
 def test_readonly_wire(monkeypatch: pytest.MonkeyPatch) -> None:
+    from replay import contexts, example
+
     from bancartero.imap import connect
 
-    raw = (
-        b"Received: from mail.example.invalid by mx.google.com with ESMTPS id example; "
-        b"Tue, 15 Dec 2026 10:00:00 -0800 (PST)\r\n"
-        b"Authentication-Results: mx.google.com; dkim=pass header.i=@baccredomatic.cr; "
-        b"dmarc=pass header.from=baccredomatic.cr\r\n"
-        + Path("tests/fixtures/bac/purchase.mime").read_bytes().replace(b"\n", b"\r\n")
-    )
+    raw = example().body
+    assert raw is not None
     with TemporaryDirectory() as tmp:
-        key = Path(tmp) / "key.pem"
-        cert = Path(tmp) / "cert.pem"
-        subprocess.run(
-            [
-                "openssl",
-                "req",
-                "-x509",
-                "-newkey",
-                "rsa:2048",
-                "-nodes",
-                "-days",
-                "1",
-                "-subj",
-                "/CN=imap.gmail.com",
-                "-addext",
-                "subjectAltName=DNS:imap.gmail.com",
-                "-keyout",
-                str(key),
-                "-out",
-                str(cert),
-            ],
-            capture_output=True,
-            check=True,
-            timeout=15,
-        )
-        server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        server.load_cert_chain(cert, key)
-        client = ssl.create_default_context(cafile=str(cert))
+        server, client = contexts(tmp)
         monkeypatch.setattr(ssl, "create_default_context", lambda: client)
         with socket.socket() as listener, ThreadPoolExecutor(1) as pool:
             listener.bind(("127.0.0.1", 0))
