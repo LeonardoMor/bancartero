@@ -26,20 +26,8 @@ jobs:
       - run: uv run --locked ruff format --check .
       - run: uv run --locked mypy src tests examples
       - run: uv run --locked pytest -q
-      - name: Check and build the local image
-        run: |
-          docker buildx build --check .
-          docker buildx build --load -t bancartero:ci .
-      - name: Compare offline Docker and CLI output
-        run: |
-          work=$(mktemp -d "$RUNNER_TEMP/bancartero.XXXXXXXX")
-          trap 'rm -f "$work/expected" "$work/actual"; rmdir "$work"' EXIT
-          PYTHONPATH=src uv run --locked python -m bancartero banks > "$work/expected"
-          test -s "$work/expected"
-          docker run --rm --network none --read-only bancartero:ci banks > "$work/actual"
-          diff -u "$work/expected" "$work/actual"
-          fixture=tests/fixtures/bac/purchase.mime
-          PYTHONPATH=src uv run --locked python -m bancartero parse < "$fixture" > "$work/expected"
-          test -s "$work/expected"
-          docker run --rm -i --network none --read-only bancartero:ci parse < "$fixture" > "$work/actual"
-          diff -u "$work/expected" "$work/actual"
+      - run: docker buildx build --check .
+      - run: docker compose --profile '*' config --quiet
+
+  images:
+    uses: ./.github/workflows/release.yml

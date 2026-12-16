@@ -4,6 +4,8 @@ Turn Costa Rican bank notification emails into structured transaction events, wi
 
 **Private preview.** Bancartero (*banco* + *cartero*) reads one email from standard input. It recognizes [selected notices](docs/formats.md) from BAC Credomatic, Banco Nacional, Banco de Costa Rica, Banco Popular, Davivienda, Promerica and Wink. The offline parser does not connect to a mailbox or authenticate senders. The opt-in [Gmail watcher](docs/watch.md) checkpoints new mail locally. The separate [file publisher](docs/delivery.md) hands those events to any local consumer. No mode makes bookings or requires an AI model. No image is published. The [implementation plan](docs/implementation-plan.md) covers monitoring, delivery and release.
 
+See [Docker Compose and rollback](docs/docker.md) for an offline start, opt-in services and release checks.
+
 ## Try a synthetic notice
 
 From the repository root, build locally and run without a network or writable filesystem:
