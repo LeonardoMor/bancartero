@@ -1,0 +1,49 @@
+x-runtime: &runtime
+  image: ${BANCARTERO_IMAGE:-bancartero:test}
+  pull_policy: never
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-state: &state
+  type: bind
+  source: ./state
+  target: /state
+  bind: {create_host_path: false}
+
+services:
+  offline:
+    <<: *runtime
+    command: [banks]
+    network_mode: none
+
+  watch:
+    <<: *runtime
+    profiles: [mail]
+    command: [watch, --config, /config.toml]
+    stop_signal: SIGINT
+    stop_grace_period: 75s
+    volumes:
+      - *state
+      - type: bind
+        source: ./config.toml
+        target: /config.toml
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./gmail
+        target: /run/secrets/gmail
+        read_only: true
+        bind: {create_host_path: false}
+
+  deliver:
+    <<: *runtime
+    profiles: [files]
+    command: [deliver, --database, /state/events.sqlite, --out, /out]
+    network_mode: none
+    volumes:
+      - *state
+      - type: bind
+        source: ./out
+        target: /out
+        bind: {create_host_path: false}

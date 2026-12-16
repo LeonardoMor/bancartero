@@ -83,9 +83,10 @@ Work in order. For every behavior, commit the smallest reproducible failing test
 
 ### M5 — Docker-only release
 
-- [ ] Finalize `Dockerfile`, `.dockerignore`, `compose.yaml`, `.github/workflows/ci.yml` and `.github/workflows/release.yml`. Use an explicit build allowlist, pinned dependencies, non-root runtime, read-only configuration, mounted secrets, persistent state and no published ports. Keep CI test permissions read-only. Never provide real mail, secrets or budget access to tests.
-- [ ] Build the same reviewed commit for `linux/amd64` and `linux/arm64`. Gate each architecture on smoke tests. Compare image output against the expected fixture results, inspect layers and verify notices, clean shutdown and restart with retained state. Document rollback by digest and state backup before migrations.
-- [ ] Keep release jobs disabled until owner review. Run the checks below, audit Git history and image contents for sensitive data, and review the format matrix and limitations. Require explicit approval before making either repository or package public. Only approved version tags may push to `ghcr.io/leonardomor/bancartero`; verify the published manifest, digest, visibility and a clean pull. No other registry or distribution artifacts.
+- [x] Finalize `Dockerfile`, `.dockerignore`, `compose.yaml`, `.github/workflows/ci.yml` and `.github/workflows/release.yml`. Use an explicit build allowlist, pinned dependencies, non-root runtime, read-only configuration, mounted secrets, persistent state and no published ports. Keep CI test permissions read-only. Never provide real mail, secrets or budget access to tests.
+- [x] Configure [image checks](docker.md) to build the same reviewed commit for `linux/amd64` and `linux/arm64`. Gate each architecture on smoke tests. Compare fixture output and notices. Document rollback by digest and state backup before migrations.
+- [ ] Before release, inspect the exact candidate layers and verify clean shutdown and restart with retained state on both targets.
+- [ ] Release gate (publication disabled pending owner review). Run the checks below, audit Git history and image contents for sensitive data, and review the format matrix and limitations. Require explicit approval before making either repository or package public. Only approved version tags may push to `ghcr.io/leonardomor/bancartero`; verify the published manifest, digest, visibility and a clean pull. No other registry or distribution artifacts.
 
 **Exit:** installation from a clean machine uses only Docker, Compose and private configuration. A failed publication or unavailable platform is reported as such, not marked released.
 
@@ -101,7 +102,7 @@ uv run --locked mypy src tests
 uv run --locked pytest -q
 docker buildx build --load -t bancartero:test .
 docker run --rm -i --network none bancartero:test parse < tests/fixtures/bac/purchase.mime
-docker compose config --quiet
+docker compose --profile '*' config --quiet
 ```
 
 Release blockers: a guessed financial field, silently lost event, changed mailbox flags, exposed sensitive data, missing attribution, an untested advertised format or an unverified image. A release never authorizes access to a user's mailbox or writes to a budget.

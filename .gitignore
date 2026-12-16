@@ -2,6 +2,9 @@
 .env
 .env.*
 /config.toml
+/gmail
+/state/
+/out/
 /secrets/
 /private/
 /data/
