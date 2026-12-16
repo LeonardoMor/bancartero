@@ -14,7 +14,16 @@ class Template:
     parse: Callable[[str], list[dict[str, str]]]
     kind: str
     direction: str
-    shape: Literal["offset_card", "local_receipt", "offset_transfer", "local_transfer"]
+    shape: Literal[
+        "offset_card",
+        "local_receipt",
+        "offset_transfer",
+        "local_transfer",
+        "local_service",
+        "local_payment",
+        "local_cash",
+        "notice",
+    ]
     subject: str | Callable[[str], bool] | None = None
     can_ignore: bool = False
     senders: frozenset[str] | None = None

@@ -7,6 +7,7 @@ _MINUTES = "[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3])
 _TIME = _MINUTES + "(:[0-5][0-9])?"
 _OFFSET = {"type": "string", "pattern": "^" + _TIME + "-06:00$"}
 _SHAPES = {
+    "notice": False,
     "card": {
         "properties": {
             "instrument_last4": _LAST4,
@@ -32,6 +33,30 @@ _SHAPES = {
             "local_time": {"type": "string", "pattern": "^" + _MINUTES + ":[0-5][0-9]$"},
         },
         "required": ["local_time"],
+    },
+    "local_service": {
+        "$ref": "#/$defs/transfer",
+        "properties": {
+            "currency": {"const": "CRC"},
+            "reference": {"type": "string", "pattern": "^[0-9]{9}$"},
+            "local_time": {
+                "type": "string",
+                "pattern": "^" + _MINUTES + ":[0-5][0-9][.][0-9]{3}$",
+            },
+        },
+        "required": ["local_time"],
+    },
+    "local_payment": {
+        "$ref": "#/$defs/local_transfer",
+        "properties": {"instrument_last4": _LAST4},
+        "required": ["instrument_last4"],
+    },
+    "local_cash": {
+        "properties": {
+            "local_time": {"type": "string", "pattern": "^" + _MINUTES + ":[0-5][0-9]$"}
+        },
+        "required": ["local_time"],
+        "not": {"required": ["reference"]},
     },
     "offset_card": {
         "$ref": "#/$defs/card",

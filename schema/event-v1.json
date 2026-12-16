@@ -24,6 +24,7 @@
   ],
   "unevaluatedProperties": false,
   "$defs": {
+    "notice": false,
     "card": {
       "properties": {
         "instrument_last4": {
@@ -83,6 +84,53 @@
       "required": [
         "local_time"
       ]
+    },
+    "local_service": {
+      "$ref": "#/$defs/transfer",
+      "properties": {
+        "currency": {
+          "const": "CRC"
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^[0-9]{9}$"
+        },
+        "local_time": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9][.][0-9]{3}$"
+        }
+      },
+      "required": [
+        "local_time"
+      ]
+    },
+    "local_payment": {
+      "$ref": "#/$defs/local_transfer",
+      "properties": {
+        "instrument_last4": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$"
+        }
+      },
+      "required": [
+        "instrument_last4"
+      ]
+    },
+    "local_cash": {
+      "properties": {
+        "local_time": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+        }
+      },
+      "required": [
+        "local_time"
+      ],
+      "not": {
+        "required": [
+          "reference"
+        ]
+      }
     },
     "offset_card": {
       "$ref": "#/$defs/card",
@@ -229,6 +277,159 @@
           },
           "direction": {
             "const": "credit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "BAC"
+        },
+        "template": {
+          "const": "bac.payment.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/local_payment",
+        "properties": {
+          "kind": {
+            "const": "card_payment"
+          },
+          "direction": {
+            "const": "debit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "BAC"
+        },
+        "template": {
+          "const": "bac.service.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/local_service",
+        "properties": {
+          "kind": {
+            "const": "service_payment"
+          },
+          "direction": {
+            "const": "debit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "BAC"
+        },
+        "template": {
+          "const": "bac.withdrawal.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/local_cash",
+        "properties": {
+          "kind": {
+            "const": "cash_withdrawal"
+          },
+          "direction": {
+            "const": "debit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "BAC"
+        },
+        "template": {
+          "const": "bac.code.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review",
+            "ignored"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/notice",
+        "properties": {
+          "kind": {
+            "const": "withdrawal_code"
+          },
+          "direction": {
+            "const": "none"
           }
         },
         "required": [

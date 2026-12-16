@@ -2,7 +2,7 @@
 
 Turn Costa Rican bank notification emails into structured transaction events, without giving an automation tool your mailbox or bank login.
 
-**Offline preview.** Bancartero (*banco* + *cartero*) reads a single BAC Credomatic card or transfer notice or Promerica card receipt from standard input. It does not connect to a mailbox, authenticate a sender, make a booking or require an AI model. No image is published. The [implementation plan](docs/implementation-plan.md) covers future IMAP monitoring and event delivery.
+**Offline preview.** Bancartero (*banco* + *cartero*) reads a single BAC Credomatic card, transfer, payment or cardless withdrawal notice or Promerica card receipt from standard input. It does not connect to a mailbox, authenticate a sender, make a booking or require an AI model. No image is published. The [implementation plan](docs/implementation-plan.md) covers future IMAP monitoring and event delivery.
 
 ## Try a synthetic notice
 
