@@ -1,4 +1,6 @@
-Bancartero adapts the Banco Nacional voucher template (bnVoucher.js) and fictional
+Bancartero adapts the Davivienda templates (daviviendaAccount.js,
+daviviendaCard.js and daviviendaTransfer.js) and fictional examples
+(tests/fixtures/daviviendaMails.js and davivienda-html/), the Banco Nacional voucher template (bnVoucher.js) and fictional
 examples (tests/fixtures/bnMails.js and bn-html/voucher-compra.html), plus the BAC
 card and SINPE templates and field, date, money and status
 handling from Movo (web/src/domain/emailParser/templates/bacCard.js,
