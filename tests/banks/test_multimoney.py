@@ -86,6 +86,23 @@ def test_transfer(text: str, direction: str, suffix: str, usd: bool) -> None:
 
 
 @pytest.mark.parametrize(
+    "concept,currency",
+    [("INVERSIÓN VISTA SMART", "CRC"), ("INVERSIÓN VISTA SMART Ejemplo", "USD")],
+)
+def test_smart_deposit(concept: str, currency: str) -> None:
+    text = CREDIT.replace("Recepción de fondos", "Notificación de transferencia").replace(
+        "Concepto: Ejemplo", f"Concepto: {concept}"
+    )
+    if currency == "USD":
+        text = text.replace("CRC", "USD").replace("¢", "$")
+    row = event(text, alt=text)
+    assert row["status"] == "parsed" and row["direction"] == "credit"
+    assert row["account_last4"] == "0002" and row["currency"] == currency
+    assert row["amount"] == "1250.50" and row["reference"] == REF
+    assert concept not in str(row)
+
+
+@pytest.mark.parametrize(
     "text",
     [
         CREDIT.replace("Recepción de fondos", "Notificación de transferencia"),
