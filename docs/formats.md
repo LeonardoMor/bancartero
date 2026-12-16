@@ -63,6 +63,11 @@ Times are local as printed, without an inferred offset. Notices cannot establish
 
 Require the purchase wording, repeated merchant and timestamp, masked card, numeric authorization and reference, explicit CRC or USD and a recognized footer. Preserve the local minute rather than inventing a time zone. The final country token (`CR` or three letters) is omitted from the merchant; the city is retained. Both the original AM/PM layout and the newer `COMPRA realizada` layout with repeated `HH:MM` use 8- or 12-digit references. Compare the full month with its Spanish or English abbreviation. A scheduled-payment descriptor in the repeated merchant name does not override the explicit purchase wording. Authorization and recipient are not exported. Other operations, including declines and refunds, require review. A purchase voucher is not proof of settlement.
 
+Only `Voucher Digital` is a BN card charge source. Each valid purchase voucher
+is a separate card debit, even when merchant, date and amount coincide. Do not
+infer a beneficiary from `BN PAR` or reconcile messages. A receipt without a
+voucher does not generate a card charge. Transfers are handled separately.
+
 ## Banco Nacional — electronic transfers
 
 `bn.transfer.v1` reports an incoming credit only for explicit transfers **to your account**. The static BNCR receipt uses `bncontacto@bncr.fi.cr`; dated receipts use `bncontactodigital@bncr.fi.cr`. The subject time must match the body to the second (legacy 12-hour subjects use month/day, not day/month). Output includes the destination suffix, reference, local time and an explicit colón amount, not names, account numbers or memo. Only CRC was confirmed for these incoming transfers. Free-text contradiction checks are heuristic. The notice does not establish settlement or mailbox ownership.
@@ -121,12 +126,9 @@ fields. `ignored` means no separate transaction to record, not that an alert is 
   Davivienda and Banco Popular security changes. Matching transaction labels
   or currency indicators can prevent an ignore. These are layout checks, not
   a general classifier of free text.
-- BN service payments: ignore secondary receipts with the four-word subject
-  shape, service receipt fields and payment and card markers. Use the separate
-  transaction notice (such as `Voucher Digital`), not the receipt, as the source.
-  This is a layout rule, not a search for a matching voucher. Other recognized
-  receipts stay in review. Render literal HTML tables in the plain part before
-  comparing visible text so table attributes do not count as payment data.
+- BN service payments: ignore recognized receipts, with or without a card
+  marker or a matching voucher. Compare visible text across alternatives,
+  rendering literal HTML tables in the plain part before comparison.
 - BAC rewards redemptions do not establish that a credit posted and stay in review.
 - MultiMoney maintenance, restoration, data updates and exchange-rate
   comparisons stay in review. Quotes are not purchases or currency conversions.

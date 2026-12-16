@@ -108,8 +108,8 @@ def test_bn_card_receipt(other: str) -> None:
             "bn.payment.v1",
             "X X X X",
             "comprobante servicio fecha hora recibo monto pagado moneda",
-            "needs_review",
-            "payment_source_unconfirmed",
+            "ignored",
+            "service_payment_receipt",
         ),
         (
             "bac.redemption.v1",
