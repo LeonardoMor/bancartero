@@ -1,3 +1,5 @@
+# Original Bancartero review rule for BN DTR confirmations.
+
 """BN SINPE DTR confirmation: no explicit account-relative debit or credit."""
 
 from bancartero.banks import Template

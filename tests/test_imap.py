@@ -197,6 +197,13 @@ def test_bye_during_idle(client: MagicMock) -> None:
         session.wait(60)
 
 
+def test_disconnect_at_logout_closes_socket(client: MagicMock) -> None:
+    client.logout.side_effect = imaplib.IMAP4.abort("EOF")
+    with imap.connect("user", "secret", MAILBOX):
+        pass
+    client.shutdown.assert_called_once_with()
+
+
 def test_login_failure_is_sanitized(client: MagicMock) -> None:
     client.login.side_effect = imaplib.IMAP4.error("secret")
     with pytest.raises(ValueError) as exc, imap.connect("user", "secret", MAILBOX):

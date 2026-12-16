@@ -85,7 +85,7 @@ Work in order. For every behavior, commit the smallest reproducible failing test
 
 - [x] Finalize `Dockerfile`, `.dockerignore`, `compose.yaml`, `.github/workflows/ci.yml` and `.github/workflows/release.yml`. Use an explicit build allowlist, pinned dependencies, non-root runtime, read-only configuration, mounted secrets, persistent state and no published ports. Keep CI test permissions read-only. Never provide real mail, secrets or budget access to tests.
 - [x] Configure [image checks](docker.md) to build the same reviewed commit for `linux/amd64` and `linux/arm64`. Gate each architecture on smoke tests. Compare fixture output and notices. Document rollback by digest and state backup before migrations.
-- [ ] Before release, inspect the exact candidate layers and verify clean shutdown and restart with retained state on both targets.
+- [x] Add [developer replay checks](replay.md) and require application-layer inspection, SIGINT shutdown and restart with retained state in both architecture jobs. Verify those jobs for the exact candidate before release.
 - [ ] Release gate (publication disabled pending owner review). Run the checks below, audit Git history and image contents for sensitive data, and review the format matrix and limitations. Require explicit approval before making either repository or package public. Only approved version tags may push to `ghcr.io/leonardomor/bancartero`; verify the published manifest, digest, visibility and a clean pull. No other registry or distribution artifacts.
 
 **Exit:** installation from a clean machine uses only Docker, Compose and private configuration. A failed publication or unavailable platform is reported as such, not marked released.

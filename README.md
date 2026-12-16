@@ -39,7 +39,7 @@ uv run --locked ruff format --check .
 uv run --locked mypy src tests examples
 ```
 
-See [format coverage](docs/formats.md) and the [MIT attribution for Movo](THIRD_PARTY_NOTICES).
+See [watcher replay checks](docs/replay.md), [format coverage](docs/formats.md) and the [MIT attribution for Movo](THIRD_PARTY_NOTICES).
 
 **Privacy:** Never submit real bank emails, screenshots, headers, account data or credentials in issues, commits or test fixtures. Reconstruct the relevant layout using fictitious data.
 

@@ -126,6 +126,15 @@ class Session:
             time.sleep(duration)
 
 
+def logout(client: IMAP4) -> None:
+    # imaplib skips shutdown when LOGOUT fails on an already broken connection.
+    try:
+        client.logout()
+    except IMAP4.error, OSError:
+        with suppress(OSError):
+            client.shutdown()
+
+
 @contextmanager
 def connect(username: str, password: str, mailbox: str) -> Iterator[Session]:
     try:
@@ -143,7 +152,6 @@ def connect(username: str, password: str, mailbox: str) -> Iterator[Session]:
                 raise ValueError("login rejected")
             yield Session(client, mailbox)
         finally:
-            with suppress(IMAP4.error, OSError):
-                client.logout()
+            logout(client)
     except IMAP4.error:
         raise IMAP4.abort from None

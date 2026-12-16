@@ -1,3 +1,6 @@
+# Adapted from Movo’s Davivienda template (MIT; see THIRD_PARTY_NOTICES).
+# https://github.com/jbrown230/Movo/blob/4352efcd7063722c6ae268f5d2318bd62d28ec61/web/src/domain/emailParser/templates/daviviendaCard.js
+
 import re
 
 from bancartero.banks import Template
