@@ -24,6 +24,11 @@ class Template:
         "local_cash",
         "local_card",
         "local_card_seconds",
+        "card_seconds_ref12",
+        "card_minutes_ref12",
+        "mobile_transfer",
+        "mobile_minutes",
+        "account_minutes_ref25",
         "notice",
     ]
     subject: str | Callable[[str], bool] | None = None
@@ -75,6 +80,7 @@ def discover() -> list[Bank]:
             if template.direction == "from_row" and template.shape not in (
                 "offset_transfer",
                 "local_transfer",
+                "account_minutes_ref25",
             ):
                 raise ValueError(f"Invalid row direction: {template.id}")
             if not template.kind.strip() or not template.direction.strip():

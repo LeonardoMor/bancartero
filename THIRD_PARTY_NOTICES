@@ -1,4 +1,7 @@
-Bancartero adapts the Davivienda templates (daviviendaAccount.js,
+Bancartero adapts BCR, Banco Popular and Wink templates (bcrCard.js, bcrSinpe.js,
+popularCard.js, popularSinpe.js, winkCard.js, winkCardPayment.js, winkSinpe.js)
+and fictional examples (tests/fixtures/{bcr,popular,wink}Mails.js and their
+respective HTML fixture directories), the Davivienda templates (daviviendaAccount.js,
 daviviendaCard.js and daviviendaTransfer.js) and fictional examples
 (tests/fixtures/daviviendaMails.js and davivienda-html/), the Banco Nacional voucher template (bnVoucher.js) and fictional
 examples (tests/fixtures/bnMails.js and bn-html/voucher-compra.html), plus the BAC

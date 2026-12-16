@@ -6,8 +6,10 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
+from bancartero.banks import popular
 from bancartero.banks.bac import BANK
 from bancartero.events import events as emit
+from bancartero.schema import schema as event_schema
 
 events = partial(emit, bank=BANK, template=BANK.templates[0])
 
@@ -20,6 +22,46 @@ ROW = {
     "reference": "00012345",
     "occurred_at": "2026-10-14T17:22:00-06:00",
 }
+
+
+@pytest.mark.parametrize(
+    ("shape", "width", "seconds"),
+    [
+        ("card_seconds_ref12", 12, True),
+        ("card_minutes_ref12", 12, False),
+        ("mobile_transfer", 25, True),
+        ("mobile_minutes", 25, False),
+        ("account_minutes_ref25", 25, False),
+    ],
+)
+def test_reference_and_time_precision(shape: str, width: int, seconds: bool) -> None:
+    validator = Draft202012Validator(
+        {"$defs": event_schema()["$defs"], "$ref": "#/$defs/" + shape}
+    )
+    minute = "2026-01-15T10:30"
+    row = {"reference": "0" * width, "local_time": minute + (":15" if seconds else "")}
+    if shape.startswith("card"):
+        row.update(merchant="Example", instrument_last4="0000")
+    if shape.startswith("account"):
+        assert not validator.is_valid(row)
+        row.update(account_last4="0000")
+    validator.validate(row)
+    assert not validator.is_valid({**row, "reference": "1" * (width - 1)})
+    assert not validator.is_valid({**row, "local_time": minute if seconds else minute + ":15"})
+
+
+def test_popular_mobile_requires_crc() -> None:
+    row = {
+        "status": "parsed",
+        "currency": "CRC",
+        "amount": "125.00",
+        "reference": "0" * 25,
+        "local_time": "2026-01-15T10:30:15",
+    }
+    (event,) = emit(b"msg", [[row]], bank=popular.BANK, template=popular.mobile.TEMPLATE)
+    validator = Draft202012Validator(event_schema())
+    validator.validate(event)
+    assert not validator.is_valid({**event, "currency": "USD"})
 
 
 def test_envelope_and_contract() -> None:

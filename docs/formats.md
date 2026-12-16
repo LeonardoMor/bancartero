@@ -58,6 +58,25 @@ Based on [Movo’s fictional notices](https://github.com/jbrown230/Movo/tree/435
 
 Other layouts (including login, device-change and cardless withdrawal notices) do not produce parsed movements.
 
+## BCR, Banco Popular and Wink
+
+The starting point was [Movo’s fictional examples](https://github.com/jbrown230/Movo/tree/4352efcd7063722c6ae268f5d2318bd62d28ec61/tests/fixtures). The additional private checks below were read-only. No sample establishes sender authenticity, settlement or general coverage.
+
+### Banco de Costa Rica
+
+- `bcr.card.v1`: approved CRC/USD rows carry a reference, merchant, card suffix and local seconds. Keep each row separately, including equal amounts. Explicit declines are ignored; unsupported currencies and unsafe rows require review. Approved purchases and mixed tables were tested with fictional examples; the private check was a decline only.
+- `bcr.sinpe.v1`: review only. The example mobile notices omit currency. Do not infer CRC from the service name.
+
+### Banco Popular
+
+- `popular.card.v1`: selected Visa credit alerts in CRC or USD. Preserve local minutes and the merchant descriptor including location. Sender/subject combinations, card wording and support footers are restricted. Older notices and debit card alerts outside those layouts require review.
+- `popular.account.v1`: explicit account credits and debits with a masked suffix, local minutes and a 25-digit numeric reference. Other references require review. Selected card and account alerts were privately checked.
+- `popular.sinpe.v1`: applied incoming credit to the masked destination. `popular.mobile.v1`: applied outgoing CRC mobile debit with matching summary and detail and zero commission. There is no account suffix on the mobile debit; do not route by phone. Both SINPE layouts are fixture-tested. Generic DTR and attachment-only notices remain unparsed: an account alert may describe the same funds. Reconcile before booking.
+
+### Wink (fictional examples only)
+
+`wink.sinpe_received.v1` requires explicit currency, receipt number and matching subject/body time. No account identifier is supplied. `wink.sinpe_sent.v1` and `wink.payment.v1` require review because the body lacks transaction time; `wink.card.v1` requires review because the example omits currency. Do not substitute email delivery time, a default account or a default currency.
+
 ## Not supported yet
 
 Other issuers, other transfer formats, generic account movements, PDF vouchers, statements and forwarded messages are outside this preview. Do not interpret a missing event as proof that no transaction took place.

@@ -6,7 +6,28 @@ _LAST4 = {"type": "string", "pattern": "^[0-9]{4}$"}
 _MINUTES = "[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]"
 _TIME = _MINUTES + "(:[0-5][0-9])?"
 _OFFSET = {"type": "string", "pattern": "^" + _TIME + "-06:00$"}
+_SECONDS = _MINUTES + ":[0-5][0-9]"
+
+
+def _referenced(time_pattern: str, width: int) -> dict[str, object]:
+    return {
+        "properties": {
+            "local_time": {"type": "string", "pattern": "^" + time_pattern + "$"},
+            "reference": {"type": "string", "pattern": f"^[0-9]{{{width}}}$"},
+        },
+        "required": ["local_time", "reference"],
+    }
+
+
 _SHAPES = {
+    "card_seconds_ref12": {"$ref": "#/$defs/card", **_referenced(_SECONDS, 12)},
+    "card_minutes_ref12": {"$ref": "#/$defs/card", **_referenced(_MINUTES, 12)},
+    "mobile_transfer": {
+        "allOf": [_referenced(_SECONDS, 25)],
+        "properties": {"currency": {"const": "CRC"}},
+    },
+    "mobile_minutes": _referenced(_MINUTES, 25),
+    "account_minutes_ref25": {"$ref": "#/$defs/transfer", **_referenced(_MINUTES, 25)},
     "notice": False,
     "card": {
         "properties": {
