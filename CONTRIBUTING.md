@@ -32,6 +32,8 @@ PYTHONPATH=src uv run --locked python -m bancartero schema > schema/event-v1.jso
 
 Both card shapes require a positive two-decimal amount string, currency, merchant and four-digit `instrument_last4`. `offset_card` requires `occurred_at` with `-06:00` and accepts CRC or USD. `local_receipt` requires CRC, a ten-digit reference and minute-resolution `local_time` without an offset. See [the schema builder](src/bancartero/schema.py). Both transfer shapes require `account_last4`, a numeric reference string, currency and amount. `offset_transfer` requires `occurred_at` and permits an explicit `counterparty_account_last4`. `local_transfer` requires `local_time` with seconds and does not allow a counterparty suffix. For a bidirectional notice use `direction="from_row"` and require explicit `credit` or `debit` evidence for each parsed row. Direction describes the account named in the notice, not the mailbox owner.
 
+`local_payment` adds a destination `instrument_last4` to `local_transfer`. `local_service` requires a source account suffix, nine-digit authorization reference, CRC and millisecond local time. `local_cash` carries second-resolution local time without an account or reference. The `notice` shape forbids parsed transactions, even if an alert includes a monetary amount. Never invent a routing key.
+
 ## Test before opening a PR
 
 1. Write a fictional success case and check the exact output, including currency, direction, date precision and reference. Include a lookalike from another template and an unrelated sender.

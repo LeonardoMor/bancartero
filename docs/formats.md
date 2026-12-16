@@ -28,6 +28,14 @@ Both templates output `kind: transfer`. Only account suffixes are emitted. Do no
 
 The exact subject `Tu transacción fue procesada ¡Revisá tu comprobante!`, success heading, detail introduction and ordered receipt fields must match. This template is classified as an outgoing purchase (`parsed`, `card_purchase`, `debit`), not because the notice explicitly states direction. The amount stays positive. `local_time` preserves minute precision without assuming an offset. A refund using the identical template with no distinguishing wording could be misclassified. Other subjects and layouts require review. Unsupported `Monto` currencies, duplicate receipts and detected conflicts suppress receipt fields. Extra amounts are checked heuristically: unfamiliar three-letter codes with whole amounts are checked on standalone lines, not arbitrary prose. No automatic booking.
 
+## BAC Credomatic — payments and cardless withdrawals
+
+- `bac.payment.v1`: a card repayment is one debit from `account_last4` to the card ending in `instrument_last4`, **not** another purchase. Require matching amounts and currencies. Do not infer card ownership or create a second entry from the same receipt.
+- `bac.service.v1`: account-funded CRC top-ups and selected service payments. Match the authorization number as `reference`, preserve milliseconds and check the repeated top-up amount or customer/contract identifier. Do not emit provider details, names, phone numbers or contract identifiers. Card-funded bills, unknown trailers and extra payment sections require review; a card alert may also exist for the same bill.
+- `bac.code.v1` and `bac.withdrawal.v1`: creating a withdrawal code is not a debit. A confirmed withdrawal reports cash leaving an unspecified account. No account suffix or bank reference is available. A consumer must ask for the source account rather than guessing or treating the event ID as a bank reference.
+
+Times are local as printed, without an inferred offset. Notices cannot establish ownership, authenticity or final settlement.
+
 ## Not supported yet
 
 Other issuers, other transfer formats, generic account movements, PDF vouchers, statements and forwarded messages are outside this preview. Do not interpret a missing event as proof that no transaction took place.
