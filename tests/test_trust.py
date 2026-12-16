@@ -47,13 +47,38 @@ def test_multimoney_requires_its_own_signature(first: bool) -> None:
     for invalid in (
         auth.replace(b"@multimoney.com", b"@evil.invalid"),
         auth.replace(relay, relay * 2),
-        auth.replace(b"@mandrillapp.com", b"@evil.invalid"),
+        auth.replace(b"@mandrillapp.com", b"@bad..invalid"),
     ):
         assert assess(MX + invalid + sender) == ("MultiMoney", "unverified_sender")
 
 
 def test_gmail_second_signature() -> None:
     assert assess(MX + DUAL + FROM) == ("BAC", "")
+
+
+@pytest.mark.parametrize("suffix", [b"", b" as permitted sender"])
+def test_unquoted_spf_explanation(suffix: bytes) -> None:
+    auth = DUAL.replace(b"192.0.2.1)", b"192.0.2.1" + suffix + b")")
+    assert assess(MX + auth + FROM) == ("BAC", "")
+    wrong = auth.replace(b"domain of bounce@", b"domain of other@")
+    assert assess(MX + wrong + FROM) == ("BAC", "unverified_sender")
+
+
+@pytest.mark.parametrize("quote", [b"", b'"'])
+def test_spf_local_part_is_case_sensitive(quote: bytes) -> None:
+    auth = DUAL.upper().replace(b"192.0.2.1)", b"192.0.2.1 as permitted sender)")
+    envelope = quote + b"BOUNCE@example.invalid" + quote
+    auth = auth.replace(b"MAILFROM=BOUNCE@EXAMPLE.INVALID", b"MAILFROM=" + envelope)
+    assert assess(MX + auth + FROM) == ("BAC", "")
+    wrong = auth.replace(b"BOUNCE@example.invalid", b"bounce@example.invalid")
+    assert assess(MX + wrong + FROM) == ("BAC", "unverified_sender")
+
+
+def test_dkim_fragment_not_domain_is_case_sensitive() -> None:
+    auth = DUAL.replace(b"efgh", b"Abcd")
+    assert assess(MX + auth + FROM) == ("BAC", "")
+    duplicate = auth.replace(b"amazonses.com", b"BACCredomatic.cr")
+    assert assess(MX + duplicate + FROM) == ("BAC", "unverified_sender")
 
 
 def test_gmail_encrypted_delivery() -> None:
@@ -81,7 +106,13 @@ def test_unsupported_forwarding(prefix: bytes) -> None:
     [
         DUAL.replace(b"@baccredomatic.cr", b"@sub.baccredomatic.cr"),
         DUAL.replace(b"@amazonses.com", b"@baccredomatic.cr"),
-        DUAL.replace(b"@amazonses.com", b"@amazonses.com.invalid"),
+        DUAL.replace(b"@amazonses.com", b"@-bad.invalid"),
+        DUAL.replace(b"@amazonses.com", b"@bad-.invalid"),
+        DUAL.replace(b"@amazonses.com", b"@" + b"a" * 64 + b".invalid"),
+        DUAL.replace(b"@amazonses.com", b"@" + b"abcd." * 51 + b"invalid"),
+        DUAL.replace(SECOND, SECOND + SECOND.replace(b"efgh", b"ijkl")),
+        DUAL.replace(b"@baccredomatic.cr", b"@baccredomatic.cr.invalid"),
+        DUAL.replace(b"header.from=baccredomatic.cr", b"header.from=amazonses.com"),
         DUAL.replace(SECOND, SECOND * 2),
         DUAL.replace(SECOND, SECOND.replace(b"pass", b"fail")),
         DUAL.replace(b" header.s=relay header.b=efgh", b""),
@@ -200,3 +231,44 @@ def test_control_character_in_display_name() -> None:
 
 def test_gmail_quoted_signature_fragment() -> None:
     assert assess(MX + AUTH.replace(b"=abcd", b'="ab/c+123"') + FROM) == ("BAC", "")
+
+
+@pytest.mark.parametrize("first", [True, False])
+@pytest.mark.parametrize("provider", [b"amazonses.com", b"relay.mail.example.invalid"])
+def test_provider_independent_cosignature(first: bool, provider: bytes) -> None:
+    pos = b" dkim=" if first else b" spf="
+    auth = AUTH.replace(b"baccredomatic.cr", b"davivienda.cr")
+    relay = SECOND.replace(b"amazonses.com", provider)
+    sender = b"From: Example <bancavirtual@davivienda.cr>\r\n"
+    dual = auth.replace(pos, relay + pos)
+    assert assess(MX + dual + sender) == ("Davivienda", "")
+    for bad in (
+        dual.replace(b"@davivienda.cr", b"@other.invalid"),
+        dual.replace(b"@davivienda.cr", b"@sub.davivienda.cr"),
+        dual.replace(relay, relay.replace(b"pass", b"fail")),
+        dual.replace(b"dmarc=pass", b"dmarc=fail"),
+    ):
+        assert assess(MX + bad + sender) == ("Davivienda", "unverified_sender")
+
+
+def test_multiple_distinct_cosignatures() -> None:
+    extra = SECOND.replace(b"amazonses.com", b"other.invalid").replace(b"efgh", b"ijkl")
+    auth = DUAL.replace(SECOND, SECOND + extra)
+    assert assess(MX + auth + FROM) == ("BAC", "")
+    assert assess(MX + auth.replace(b"ijkl", b"efgh") + FROM) == ("BAC", "unverified_sender")
+
+
+def test_gmail_lowercase_comment_for_registered_untagged_sender() -> None:
+    auth = AUTH.replace(
+        b"domain of bounce@example.invalid", b"domain of " + SENDER.lower()
+    ).replace(
+        b"192.0.2.1) smtp.mailfrom=bounce@example.invalid",
+        b"192.0.2.1 as permitted sender) smtp.mailfrom=" + SENDER,
+    )
+    assert assess(MX + auth + FROM) == ("BAC", "")
+    for bad in (
+        auth.replace(b"domain of notificacion", b"domain of NotiFicacion"),
+        auth.replace(b"BAC@", b"BAC+tag@").replace(b"bac@", b"bac+tag@"),
+        auth.replace(b"BAC@", b"OTHER@").replace(b"bac@", b"other@"),
+    ):
+        assert assess(MX + bad + FROM) == ("BAC", "unverified_sender")
