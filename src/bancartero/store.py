@@ -14,13 +14,15 @@ class ContinuityError(Exception):
 
 
 class Store:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, existing: bool = False) -> None:
+        self.existing = existing
         self.path = path.absolute()
 
     def __enter__(self) -> Self:
         if any(parent.is_symlink() for parent in self.path.parents):
             raise PermissionError("symlink in state directory path")
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not self.existing:
+            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         directory = self.path.parent.lstat()
         if directory.st_uid != os.geteuid() or directory.st_mode != stat.S_IFDIR | 0o700:
             raise PermissionError("expected private state directory (0700)")
@@ -30,6 +32,8 @@ class Store:
                 info = self.path.with_name(self.path.name + suffix).lstat()
             except FileNotFoundError:
                 if not suffix:
+                    if self.existing:
+                        raise
                     self._new = True
                 continue
             if (

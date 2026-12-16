@@ -2,7 +2,7 @@
 
 Turn Costa Rican bank notification emails into structured transaction events, without giving an automation tool your mailbox or bank login.
 
-**Private preview.** Bancartero (*banco* + *cartero*) reads one email from standard input. It recognizes [selected notices](docs/formats.md) from BAC Credomatic, Banco Nacional, Banco de Costa Rica, Banco Popular, Davivienda, Promerica and Wink. The offline parser does not connect to a mailbox or authenticate senders. The opt-in [Gmail watcher](docs/watch.md) checkpoints new mail locally. Neither mode makes bookings or requires an AI model. No image is published. The [implementation plan](docs/implementation-plan.md) covers monitoring, delivery and release.
+**Private preview.** Bancartero (*banco* + *cartero*) reads one email from standard input. It recognizes [selected notices](docs/formats.md) from BAC Credomatic, Banco Nacional, Banco de Costa Rica, Banco Popular, Davivienda, Promerica and Wink. The offline parser does not connect to a mailbox or authenticate senders. The opt-in [Gmail watcher](docs/watch.md) checkpoints new mail locally. The separate [file publisher](docs/delivery.md) hands those events to any local consumer. No mode makes bookings or requires an AI model. No image is published. The [implementation plan](docs/implementation-plan.md) covers monitoring, delivery and release.
 
 ## Try a synthetic notice
 

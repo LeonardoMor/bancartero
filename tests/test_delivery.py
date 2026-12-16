@@ -1,0 +1,168 @@
+import errno
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from jsonschema import Draft202012Validator
+
+from bancartero.parser import parse
+from bancartero.schema import schema
+from bancartero.store import Store
+
+
+@pytest.fixture
+def paths(tmp_path: Path) -> tuple[Path, Path]:
+    database = tmp_path / "state" / "events.sqlite"
+    out = tmp_path / "out"
+    out.mkdir(mode=0o700)
+    rows = parse(Path("tests/fixtures/bac/purchase.mime").read_bytes())
+    rows[0]["trust"] = "verified"  # Simulate the watcher after sender checks.
+    with Store(database) as store:
+        store.start("synthetic", 1, 0)
+        store.commit(0, 1, "notice", rows)
+    return database, out
+
+
+def cli(database: Path, out: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            "-m",
+            "bancartero",
+            "deliver",
+            "--database",
+            str(database),
+            "--out",
+            str(out),
+            *args,
+        ],
+        env={**os.environ, "PYTHONPATH": "src"},
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=8,
+    )
+
+
+def test_delivery(paths: tuple[Path, Path]) -> None:
+    db, out = paths
+    before = db.read_bytes()
+    assert json.loads(cli(db, out, "--status").stdout) == {"pending": 1}
+    assert db.read_bytes() == before
+    assert not list(out.iterdir())
+    result = cli(db, out)
+    assert result.returncode == 0 and not result.stderr
+    assert json.loads(result.stdout) == {"published": 1, "pending": 0}
+    [file] = out.iterdir()
+    assert file.stat().st_mode & 0o777 == 0o600
+    item = json.loads(file.read_bytes())
+    Draft202012Validator(schema(watch=True)).validate(item)
+    assert file.name == item["event_id"] + ".json"
+    assert item["merchant"] == "Example Market"
+    file.unlink()
+    assert json.loads(cli(db, out).stdout) == {"published": 0, "pending": 0}
+    assert not list(out.iterdir())
+
+
+@pytest.mark.parametrize("problem", ["missing", "permissions", "alias", "overlap", "state"])
+def test_refuse_unsafe_paths(paths: tuple[Path, Path], problem: str) -> None:
+    db, out = paths
+    if problem == "missing":
+        out.rmdir()
+    elif problem == "permissions":
+        out.chmod(0o755)
+    elif problem == "alias":
+        alias = out.with_name("alias")
+        alias.symlink_to(out)
+        out = alias
+    elif problem == "overlap":
+        out = db.parent
+    else:
+        db.unlink()
+    result = cli(db, out)
+    assert result.returncode == 1 and not result.stdout
+    assert str(out) not in result.stderr and "Example Market" not in result.stderr
+    assert db.exists() == (problem != "state")
+    assert not list(out.glob("*.json"))
+
+
+def test_batches(paths: tuple[Path, Path]) -> None:
+    from bancartero.delivery import deliver
+    from bancartero.watch import hold
+
+    db, out = paths
+    with Store(db) as store:
+        assert store.start("synthetic", 1, 0) == 1
+        store.commit(1, 2, "review", hold("", "header_too_large") * 100)
+    assert deliver(db, out) == {"published": 100, "pending": 1}
+    assert deliver(db, out, status=True) == {"pending": 1}
+    assert deliver(db, out) == {"published": 1, "pending": 0}
+    assert len(list(out.glob("*.json"))) == 101
+    with Store(db) as store:
+        assert store.start("synthetic", 1, 0) == 2
+
+
+def test_disk_full(paths: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    from bancartero.delivery import deliver
+
+    db, out = paths
+
+    def full(fd: int) -> None:
+        raise OSError(errno.ENOSPC, "full")
+
+    with monkeypatch.context() as m:
+        m.setattr(os, "fsync", full)
+        with pytest.raises(OSError):
+            deliver(db, out)
+    assert not list(out.iterdir())
+    assert deliver(db, out) == {"published": 1, "pending": 0}
+
+
+def test_consumer_crash(paths: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    from bancartero import delivery
+
+    db, out = paths
+    received: dict[str, bytes] = {}
+    publish = delivery.publish
+
+    def interrupted(directory: Path, event_id: str, data: bytes) -> None:
+        publish(directory, event_id, data)
+        file = directory / (event_id + ".json")
+        received[event_id] = file.read_bytes()
+        file.unlink()
+        raise OSError("before publication commit")
+
+    with monkeypatch.context() as m:
+        m.setattr(delivery, "publish", interrupted)
+        with pytest.raises(OSError):
+            delivery.deliver(db, out)
+    assert delivery.deliver(db, out)["published"] == 1
+    [file] = out.iterdir()
+    assert received == {file.stem: file.read_bytes()}
+
+
+def test_existing_destination(paths: tuple[Path, Path]) -> None:
+    from bancartero.delivery import deliver
+
+    db, out = paths
+    with Store(db) as store:
+        [(key, payload)] = store.db.execute("SELECT event_id, payload FROM events")
+    file = out / (key + ".json")
+    file.symlink_to(db)
+    with pytest.raises(OSError):
+        deliver(db, out)
+    file.unlink()
+    file.touch(mode=0o600)
+    file.write_bytes(b"conflict")
+    with pytest.raises(ValueError):
+        deliver(db, out)
+    assert file.read_bytes() == b"conflict"
+    file.write_bytes(payload.encode() + b"\n")
+    original = file.stat().st_ino
+    assert deliver(db, out)["published"] == 1
+    assert file.stat().st_ino == original
+    assert list(out.iterdir()) == [file]

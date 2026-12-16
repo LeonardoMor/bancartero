@@ -20,6 +20,14 @@ def main() -> int:
     commands.add_parser("parse")
     commands.add_parser("banks")
     commands.add_parser("schema").add_argument("--watch", action="store_true")
+    delivery = commands.add_parser(
+        "deliver",
+        allow_abbrev=False,
+        description="Publish up to 100 local events atomically, one file at a time.",
+    )
+    delivery.add_argument("--database", type=Path, required=True)
+    delivery.add_argument("--out", type=Path, required=True)
+    delivery.add_argument("--status", action="store_true", help="count unpublished events only")
     watcher = commands.add_parser(
         "watch",
         allow_abbrev=False,
@@ -34,6 +42,21 @@ def main() -> int:
     watcher.add_argument("--uids", metavar="FIRST:LAST", help="dry run only, at most 500 UIDs")
     args = parser.parse_args()
     command = args.command
+    if command == "deliver":
+        from .delivery import deliver
+
+        try:
+            counts = deliver(args.database, args.out, status=args.status)
+        except KeyboardInterrupt:
+            return 130
+        except Exception:  # noqa: BLE001
+            # Filesystem and SQLite errors may include private input.
+            print(
+                "bancartero: delivery stopped; check state and output volume", file=sys.stderr
+            )
+            return 1
+        print(json.dumps(counts))
+        return 0
     if command == "watch":
         from .config import load
         from .store import ContinuityError
