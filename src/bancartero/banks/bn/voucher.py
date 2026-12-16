@@ -7,6 +7,7 @@ from hashlib import sha256
 from unicodedata import normalize
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, canonical, compact
 
 _MONTHS = [
     "enero",
@@ -48,13 +49,12 @@ _RECEIPT = re.compile(
     r"(?P<short>[A-Za-z]{3}) (?P=day), (?P=year) - (?P=clock) "
     r"(?P<brand>MASTERCARD|VISA) ?\*{4,15}(?P<suffix>[0-9]{4}) "
     r"NRO\. AUT: (?P<auth>[0-9]{6}) REF: (?P<ref>[0-9]{8}) TOTAL: (?P<currency>CRC|USD) "
-    r"(?P<integer>0|[1-9][0-9]{0,11}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,3}(?=\.)|"
-    r"[1-9][0-9]{0,2}(?:\.[0-9]{3}){1,3}(?=,))[.,](?P<cents>[0-9]{2})"
+    rf"(?P<amount>{NUMBER})"
 )
 
 
 def parse_voucher(text: str) -> list[dict[str, str]]:
-    line = _HELP.sub("", " ".join(normalize("NFC", text).split()))
+    line = _HELP.sub("", compact(normalize("NFC", text)))
     review = [{"status": "needs_review", "reason": "invalid_voucher"}]
     if not line.endswith(" " + _FOOTER):
         return review
@@ -67,6 +67,7 @@ def parse_voucher(text: str) -> list[dict[str, str]]:
     ):
         return review
     try:
+        amount = canonical(m["amount"], limit=12)
         month = _MONTHS.index(m["month"].lower().replace("setiembre", "septiembre")) + 1
         if _SHORT[month - 1] != m["short"].lower():
             return review
@@ -77,15 +78,13 @@ def parse_voucher(text: str) -> list[dict[str, str]]:
         date = datetime(int(m["year"]), month, int(m["day"]), hour, minute)
     except ValueError:
         return review
-    amount = re.sub(r"[.,]", "", m["integer"]) + "." + m["cents"]
-    if amount == "0.00":
-        return review
     return [
         {
             "status": "parsed",
             "merchant": m["merchant"],
             "instrument_last4": m["suffix"],
             "amount": amount,
+            "amount_raw": m["amount"],
             "currency": m["currency"],
             "local_time": date.isoformat(timespec="minutes"),
             "reference": m["ref"],

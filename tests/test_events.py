@@ -97,7 +97,13 @@ def test_envelope_and_contract() -> None:
     Draft202012Validator.check_schema(schema)
     validator = Draft202012Validator(schema)
     validator.validate(event)
+    validator.validate(event | {"amount_raw": "12 450,00"})
     for bad in (
+        {"amount_raw": "12  450"},
+        {"amount_raw": "1 234\xa0567"},
+        {"amount": "12450.00\n"},
+        {"amount_raw": "0.00"},
+        {"amount_raw": "USD 12450"},
         {"amount": 0.1},
         {"amount": "0.00"},
         {"currency": None},

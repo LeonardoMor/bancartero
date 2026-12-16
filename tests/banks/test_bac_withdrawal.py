@@ -17,10 +17,17 @@ def test_confirmed() -> None:
         {
             "status": "parsed",
             "amount": "10000.00",
+            "amount_raw": "10,000.00",
             "currency": "CRC",
             "local_time": "2026-01-12T12:34:56",
         }
     ]
+
+
+@pytest.mark.parametrize("amount", ["10,000", "10,000.0", "10\u202f000,00"])
+def test_cash_formats(amount: str) -> None:
+    [row] = TEMPLATE.parse(CONFIRMED.replace("10,000.00", amount))
+    assert (row["amount_raw"], row["amount"]) == (amount, "10000.00")
 
 
 def test_bank_capitalization() -> None:
@@ -87,7 +94,9 @@ def test_branded_with_footer(footer: str) -> None:
         ("EJEMPLO - ATM 1", "---"),
         ("ATM", "Monto: 1.00 CRC"),
         ("ATM", "Referencia 123"),
-        ("10,000.00", "10,000.0"),
+        ("10,000.00", "10,000.001"),
+        ("10,000.00", "10.000"),
+        ("ATM", "ATM 1 000"),
         ("10,000.00", "-100.00"),
         ("10,000.00", "0.00"),
         ("10,000.00", "10,00.00"),
@@ -113,6 +122,7 @@ Validez: Para ser retirado el 1/02/2026 * Descripción del código creado: Retir
     "text",
     [
         CREATED,
+        CREATED.replace("10,000.00", "10 000"),
         CREATED + " Recuerde que el código de retiro es de un solo uso.",
         "Notificación de retiro sin tarjeta "
         + CREATED.replace("BAC", "BAC Credomatic")

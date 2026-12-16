@@ -1,6 +1,7 @@
 """Build the offline contract from the same registrations used for parsing."""
 
 from .banks import discover
+from .money import NUMBER
 
 _LAST4 = {"type": "string", "pattern": "^[0-9]{4}$"}
 _MINUTES = "[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]"
@@ -201,9 +202,15 @@ def schema(*, watch: bool = False) -> dict[str, object]:
         "then": {
             "properties": {
                 "currency": {"enum": ["CRC", "USD"]},
-                "amount": {
+                "amount_raw": {
                     "type": "string",
-                    "pattern": "^(?!0\\.00$)(0|[1-9][0-9]*)\\.[0-9]{2}$",
+                    "description": "Original numeric token, preserving grouping and decimals without currency. Older v1 events may omit this field.",
+                    "pattern": rf"^(?!0(?:[.,]0{{1,2}})?$){NUMBER}(?![\s\S])",
+                },
+                "amount": {
+                    "description": "Positive ASCII decimal string, no grouping or sign, period and exactly two fractional digits. Direction is separate.",
+                    "type": "string",
+                    "pattern": r"^(?!0\.00$)(0|[1-9][0-9]*)\.[0-9]{2}(?![\s\S])",
                 },
                 "reference": {"type": "string", "minLength": 1},
             },

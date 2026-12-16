@@ -2,8 +2,9 @@
 import re
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, compact
 
-from .common import DATE, MONEY, NOTICES, fields
+from .common import DATE, NOTICES, fields
 
 _RECEIVED = re.compile(
     r"Estimado cliente, Adjunto encontrará su comprobante de Transacción "
@@ -16,13 +17,13 @@ _RECEIVED = re.compile(
     r"Identificación Origen: [0-9-]{9,20} Iban Origen: CR[0-9]{2}\*{14}[0-9]{4} "
     r"Nombre Destino: (?P<destination>[^:@]{1,100}) Identificación Destino: [0-9-]{9,20} "
     r"Iban Destino: CR[0-9]{2}\*{14}(?P<account>[0-9]{4}) "
-    rf"Monto Enviado: (?P<amount>{MONEY}) Moneda: (?P<currency>CRC|USD) "
+    rf"Monto Enviado: (?P<amount>{NUMBER}) Moneda: (?P<currency>CRC|USD) "
     r"Descripción: (?P<description>[^:@]{1,140}) Tipo de movimiento: Crédito"
 )
 
 
 def parse(text: str) -> list[dict[str, str]]:
-    line = " ".join(text.split())
+    line = compact(text)
     if "Transacción SINPE" not in line:
         return []
     return fields(line, _RECEIVED, "%d/%m/%Y %H:%M:%S")

@@ -15,6 +15,7 @@ Monto: CRC 12,450.00"""
 EXPECTED = {
     "status": "parsed",
     "amount": "12450.00",
+    "amount_raw": "12,450.00",
     "currency": "CRC",
     "merchant": "Example Market",
     "instrument_last4": "0000",
@@ -86,6 +87,12 @@ def test_purchase() -> None:
     assert parse_cards(PURCHASE.replace("Autorización: 000001\n", "")) == [EXPECTED]
 
 
+def test_invisible_duplicate_amount_label() -> None:
+    text = PURCHASE.replace("Fecha:", "Monto\u200b: CRC 999.00\nFecha:")
+    [row] = parse_cards(text)
+    assert row == {"status": "needs_review", "reason": "duplicate_field"}
+
+
 def assert_review(text: str) -> None:
     [item] = parse_cards(text)
     assert item.keys() == {"status", "reason"}
@@ -100,11 +107,13 @@ def assert_review(text: str) -> None:
         ("₡0,01", "CRC", "0.01"),
         ("CRC 100", "CRC", "100.00"),
         ("USD 9007199254740993.1", "USD", "9007199254740993.10"),
+        ("CRC 12\u202f450,5", "CRC", "12450.50"),
     ],
 )
 def test_amount(money: str, currency: str, amount: str) -> None:
+    raw = money.removeprefix(currency + " ").removeprefix("₡")
     assert parse_cards(PURCHASE.replace("CRC 12,450.00", money)) == [
-        EXPECTED | {"currency": currency, "amount": amount}
+        EXPECTED | {"currency": currency, "amount": amount, "amount_raw": raw}
     ]
 
 
@@ -115,6 +124,11 @@ def test_amount(money: str, currency: str, amount: str) -> None:
         "$12",
         "EUR 1",
         "CRC 0",
+        "USD 90071992547409931.1",
+        "CRC 1  234",
+        "CRC 1\u200b234",
+        "CRC 12,\ufeff345.00",
+        "CRC 1\u200d 234",
         "USD -1",
         "CRC 1,234",
         "USD 1.234",

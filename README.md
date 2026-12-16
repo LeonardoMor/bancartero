@@ -17,7 +17,7 @@ docker run --rm -i --network none --read-only bancartero:test parse < tests/fixt
 
 Expect a `parsed` event for `Example Market`, `12450.00` CRC. Each output line is a [v1 JSON event](schema/event-v1.json). Identical input bytes and row position produce the same ID. Distinct emails about the same purchase can have different IDs. Never treat those IDs as proof of distinct bank transactions.
 
-- `parsed`: extracted transaction details, **not** verified settlement. Money is a decimal string. All offline events have `trust: unverified`; do not use them for automatic writes.
+- `parsed`: extracted transaction details, **not** verified settlement. Use `amount` for calculations (positive ASCII decimal string, period and exactly two fractional digits, no grouping) and `amount_raw` for the [original numeric spelling](docs/formats.md#monetary-fields). All offline events have `trust: unverified`; do not use them for automatic writes.
 - `needs_review`: unknown layout, conflicting evidence or incomplete transaction details. See [recognized formats](docs/formats.md). Transfer direction is relative to the named account, not the mailbox owner.
 - `ignored`: recognized non-purchase outcome such as a decline.
 

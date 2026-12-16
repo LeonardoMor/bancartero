@@ -102,6 +102,7 @@ def test_account(case: tuple[str, str], direction: str, amount: str, stamp: str)
         "kind": "account_movement",
         "direction": direction,
         "amount": amount,
+        "amount_raw": amount,
         "local_time": stamp,
         "reference": "0000001",
         "currency": "CRC",
@@ -137,6 +138,15 @@ def test_card_unsafe(text: str) -> None:
     assert event((CARD[0], CARD[1].replace("RESTAURANTE", text)))["status"] == "needs_review"
 
 
+@pytest.mark.parametrize(
+    "case,old,raw,amount",
+    [(DEBIT, "12500.00", "12\xa0500,5", "12500.50"), (CARD, "8750.00", "8750", "8750.00")],
+)
+def test_amount(case: tuple[str, str], old: str, raw: str, amount: str) -> None:
+    row = event((case[0], case[1].replace(old, raw)))
+    assert (row["amount_raw"], row["amount"]) == (raw, amount)
+
+
 def test_unrelated() -> None:
     from bancartero.banks.davivienda import account, card
 
@@ -164,6 +174,7 @@ def test_card() -> None:
         "direction": "debit",
         "merchant": "RESTAURANTE DE PRUEBA",
         "amount": "8750.00",
+        "amount_raw": "8750.00",
         "local_time": "2026-01-17T18:15:31",
         "reference": "0000001",
         "currency": "CRC",
@@ -199,6 +210,9 @@ def test_no_ownership_guess(holder: str) -> None:
         (CREDIT, "crédito", "crédito pendiente"),
         (CREDIT, "1.50", "0.00"),
         (DEBIT, "12500.00", "12,50.00"),
+        (DEBIT, "12500.00", "1,250"),
+        (CARD, "8750.00", "8.750"),
+        (CARD, "8750.00", "1234567890123"),
         (DEBIT, "CRC", "EUR"),
         (DEBIT, "15/01", "31/02"),
         (DEBIT, "SINPE", "SINPE anulada"),

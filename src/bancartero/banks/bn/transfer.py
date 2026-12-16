@@ -6,6 +6,7 @@ from hashlib import sha256
 from unicodedata import normalize
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, canonical, compact
 
 CONTACT = "bncontacto@bncr.fi.cr"
 DIGITAL = "bncontactodigital@bncr.fi.cr"
@@ -24,7 +25,7 @@ _CREDIT = re.compile(
     r"El Banco Nacional le (?(legacy)comunica|informa) que (?P<sender>[^:]{1,120}) realizó una transferencia electrónica a su cuenta "
     r"N°(?P<account>[0-9]{3}-[0-9]{2}-[0-9]{3}-[0-9]{6}-[0-9])(?P<dot>\.?) "
     r"La transferencia se realizó el día (?P<date>[0-9]{2}/[0-9]{2}/[0-9]{4}) a las (?P<time>[0-9]{2}:[0-9]{2}:[0-9]{2}) horas; "
-    r"por un monto de (?P<amount>(?:0|[1-9][0-9]{0,11})\.[0-9]{2}) (?P<currency>Colones|Dólares), "
+    rf"por un monto de (?P<amount>{NUMBER}) (?P<currency>Colones|Dólares), "
     r"por concepto de (?P<memo>[^:]{1,180})\. El número de comprobante es (?P<reference>[0-9]{8})(?P=dot) Muchas gracias\."
 )
 _UNSAFE = re.compile(
@@ -37,7 +38,7 @@ _UNSAFE = re.compile(
 
 
 def parse_transfer(text: str) -> list[dict[str, str]]:
-    line = " ".join(normalize("NFC", text).split())
+    line = compact(normalize("NFC", text))
     if "transferencia electrónica" not in line.casefold():
         return []
     review = [{"status": "needs_review", "reason": "invalid_transfer"}]
@@ -45,7 +46,7 @@ def parse_transfer(text: str) -> list[dict[str, str]]:
     if legacy != line.endswith(_FOOTER):
         return review
     m = _CREDIT.fullmatch(line.removesuffix(_FOOTER))
-    if not m or (m["end"] == " . ") != bool(m["dot"]) or m["amount"] == "0.00":
+    if not m or (m["end"] == " . ") != bool(m["dot"]):
         return review
     memo = m["memo"]
     if re.fullmatch(r"Transferencia [^\W\d_]{1,40}", memo):
@@ -53,13 +54,15 @@ def parse_transfer(text: str) -> list[dict[str, str]]:
     if any(_UNSAFE.search(s) for s in (m["recipient"] or "", m["sender"], memo)):
         return review
     try:
+        amount = canonical(m["amount"], limit=12)
         stamp = datetime.strptime(m["date"] + " " + m["time"], "%d/%m/%Y %H:%M:%S")
     except ValueError:
         return review
     return [
         {
             "status": "parsed",
-            "amount": m["amount"],
+            "amount": amount,
+            "amount_raw": m["amount"],
             "currency": "CRC" if m["currency"] == "Colones" else "USD",
             "local_time": stamp.isoformat(),
             "reference": m["reference"],

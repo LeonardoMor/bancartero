@@ -6,14 +6,15 @@ from hashlib import sha256
 from unicodedata import normalize
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, canonical, compact
 
-from .common import _FUTURE, _NEGATIVE, _money
+from .common import _FUTURE, _NEGATIVE
 
 _UNSAFE = re.compile(
     rf"{_FUTURE}|\b(?:no\b|pendiente|fall|cancel|revert|devuelt|estado|pago|monto|referencia)",
     re.IGNORECASE,
 )
-_AMOUNT = r"((?:0|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}|[1-9][0-9]{0,14})\.[0-9]{2}) (CRC|USD)"
+_AMOUNT = rf"({NUMBER}) (?a:(CRC|USD))"
 
 _RECEIPT = re.compile(
     r"Comprobante de pago de tarjeta BAC(?: ?- ?Credomatic)? "
@@ -29,7 +30,7 @@ _RECEIPT = re.compile(
 
 
 def parse_payment(text: str) -> list[dict[str, str]]:
-    line = " ".join(normalize("NFC", text).split())
+    line = compact(normalize("NFC", text))
     if not line.casefold().startswith("comprobante de pago de tarjeta"):
         return []
     review = [{"status": "needs_review", "reason": "invalid_card_payment"}]
@@ -46,8 +47,8 @@ def parse_payment(text: str) -> list[dict[str, str]]:
     ):
         return review
     try:
-        currency, amount = _money(f"{currency} {paid}")
-        if _money(f"{code} {debit}") != (currency, amount):
+        amount = canonical(paid, grouping=",")
+        if currency.upper() != code.upper() or amount != canonical(debit, grouping=","):
             return review
         local_time = datetime.strptime(stamp, "%Y/%m/%d %H:%M:%S")
     except ValueError:
@@ -61,7 +62,8 @@ def parse_payment(text: str) -> list[dict[str, str]]:
             "reference": reference,
             "local_time": local_time.isoformat(),
             "amount": amount,
-            "currency": currency,
+            "amount_raw": paid,
+            "currency": currency.upper(),
         }
     ]
 

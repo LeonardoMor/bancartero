@@ -47,6 +47,7 @@ def test_received(unit: str, currency: str) -> None:
         "direction": "credit",
         "currency": currency,
         "amount": "4321.09",
+        "amount_raw": "4,321.09",
         "reference": REF,
         "local_time": "2026-04-23T00:09",
     }
@@ -59,6 +60,15 @@ Podés reportarlo con servicio al cliente a soporte@holawink.com
 Sos parte de la familia WINK. Si necesitás contactarnos haz *click aquí* y tendrás acceso a nuestros canales de atención."""
 
 
+@pytest.mark.parametrize(
+    ("token", "amount"),
+    [("4,321", "4321.00"), ("4\u202f321,9", "4321.90"), ("9" * 15, "9" * 15 + ".00")],
+)
+def test_received_amount(token: str, amount: str) -> None:
+    [row] = parse(notice(BODY.replace("4,321.09", token)))
+    assert row["amount_raw"] == token and row["amount"] == amount
+
+
 def test_footer_and_pm() -> None:
     body = (BODY + "\n" + FOOTER).replace("12:09 AM", "03:09 PM")
     [event] = parse(notice(body, SUBJECT.replace("12:09 AM", "03:09 PM"), body))
@@ -69,6 +79,8 @@ def test_footer_and_pm() -> None:
     "body",
     [
         BODY.replace("4,321.09 colones", "4,321.09"),
+        BODY.replace("4,321.09", "4.321"),
+        BODY.replace("4,321.09", "9" * 16 + ".00"),
         BODY.replace("4,321.09", "0.00"),
         BODY.replace("4,321.09", "43,21.09"),
         BODY.replace("colones", "dólares", 1),

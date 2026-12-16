@@ -7,15 +7,13 @@ from unicodedata import normalize
 
 from bancartero.banks import Template
 from bancartero.banks.multimoney.status import UNSAFE_STATUS
+from bancartero.money import NUMBER, canonical, compact
 
 _CURRENT = "Transacción realizada"
 _OLD = "¡Transferencia Exitosa!"
 _HELLO = r"Transacción realizada Hola [^,:@]{1,100}, "
 _DETAILS = r"Conocé más detalles sobre la operación realizada : Resumen de operación: "
-_MONEY = (
-    r"(?P<sign>[¢$])(?P<amount>0|[1-9][0-9]{0,11}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,3})"
-    r"\.(?P<cents>[0-9]{2})"
-)
+_MONEY = rf"(?P<sign>[¢$])(?P<amount>{NUMBER})"
 _TIME = r"(?P<time>[0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2})"
 _REF = r"(?P<ref>[0-9]{25})"
 _SUMMARY = rf"Monto: {_MONEY} Fecha: {_TIME} Referencia: {_REF}"
@@ -63,7 +61,7 @@ _BAD = re.compile(
 
 
 def parse_transfer(text: str) -> list[dict[str, str]]:
-    line = " ".join(normalize("NFC", text).split())
+    line = compact(normalize("NFC", text))
     review = [{"status": "needs_review", "reason": "invalid_transfer"}]
     if (
         _BAD.search(line)
@@ -88,10 +86,10 @@ def parse_transfer(text: str) -> list[dict[str, str]]:
     if not footer.startswith(" Encontranos por tu canal favorito " if legacy else _FOOTERS):
         return review
     currency = "CRC" if match["sign"] == "¢" else "USD"
-    amount = match["amount"].replace(",", "") + "." + match["cents"]
-    if amount == "0.00" or match.groupdict().get("currency", currency) != currency:
+    if match.groupdict().get("currency", currency) != currency:
         return review
     try:
+        amount = canonical(match["amount"], grouping=",", limit=12)
         when = datetime.strptime(match["time"], "%d/%m/%Y %H:%M:%S")
     except ValueError:
         return review
@@ -99,6 +97,7 @@ def parse_transfer(text: str) -> list[dict[str, str]]:
         {
             "status": "parsed",
             "amount": amount,
+            "amount_raw": match["amount"],
             "currency": currency,
             "direction": "debit" if match.re is _DEBIT else "credit",
             "reference": match["ref"],

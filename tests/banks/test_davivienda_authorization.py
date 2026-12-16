@@ -16,8 +16,10 @@ BODY = (
 NOTICE = (SUBJECT, BODY + " -" * 34)
 
 
-def test_authorization() -> None:
-    assert event(NOTICE, sender=SENDER, html=BODY + " - - -") == {
+@pytest.mark.parametrize("raw", ["1250.00", "1,250.00", "1,250", "1250", "1.250,00"])
+def test_authorization(raw: str) -> None:
+    body = BODY.replace("1250.00", raw)
+    assert event((SUBJECT, body + " -" * 34), sender=SENDER, html=body + " - - -") == {
         "bank": "Davivienda",
         "schema_version": 1,
         "trust": "unverified",
@@ -30,6 +32,7 @@ def test_authorization() -> None:
         "instrument_last4": "0000",
         "reference": "000000000001",
         "amount": "1250.00",
+        "amount_raw": raw,
         "currency": "CRC",
     }
 
@@ -62,6 +65,9 @@ def test_sender_and_subject_are_exclusive() -> None:
         ("Ref#000000000001", "Ref00000000000001"),
         ("Colones", "Dólares"),
         ("1250.00", "0.00"),
+        ("1250.00", "1.250"),
+        ("1250.00", "1,250.001"),
+        ("1250.00", "1,234,567,890,123"),
         ("1250.00", "1250.001"),
         ("1250.00", "1250.00 en Colones por 1.00"),
         ("www.davivienda.cr", ""),

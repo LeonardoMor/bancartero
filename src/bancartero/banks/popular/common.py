@@ -4,8 +4,9 @@ import re
 from datetime import datetime
 from hashlib import sha256
 
+from bancartero.money import canonical
+
 NOTICES = frozenset({"bpnotifica@bpdc.fi.cr"})
-MONEY = r"(?:0|[1-9][0-9]{0,11}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,3})\.[0-9]{2}"
 DATE = r"[0-9]{2}/[0-9]{2}/[0-9]{4}"
 _UNSAFE = re.compile(
     r"no\s*autoriz|no\s*aprobad|pago de tarjeta|rechaz|declin|deneg|revers|revert|extorn|contracargo|anul|cancel|devuelt|devol|"
@@ -20,7 +21,7 @@ _UNSAFE = re.compile(
 def fields(line: str, pattern: re.Pattern[str], fmt: str) -> list[dict[str, str]]:
     review = [{"status": "needs_review", "reason": "invalid_transaction"}]
     m = pattern.fullmatch(line)
-    if not m or m["amount"] == "0.00":
+    if not m:
         return review
     for key, value in m.groupdict().items():
         if key in {
@@ -33,12 +34,18 @@ def fields(line: str, pattern: re.Pattern[str], fmt: str) -> list[dict[str, str]
         } and _UNSAFE.search(value.replace("_", " ")):
             return review
     try:
+        amount = canonical(m["amount"], grouping=",", limit=12)
+        if "sent" in pattern.groupindex and any(
+            canonical(m[key], grouping=",", limit=12) != amount for key in ("sent", "total")
+        ):
+            return review
         stamp = datetime.strptime(m["time"], fmt)
     except ValueError:
         return review
     row = {
         "status": "parsed",
-        "amount": m["amount"].replace(",", ""),
+        "amount": amount,
+        "amount_raw": m["amount"],
         "currency": m["currency"],
         "reference": m["reference"],
         "local_time": stamp.isoformat(timespec="seconds" if "%S" in fmt else "minutes"),

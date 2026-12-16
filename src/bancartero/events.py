@@ -15,8 +15,12 @@ def events(
     elif not rows:
         rows = [{"status": "needs_review", "reason": "unknown_template"}]
     elif others:
+        # Compare canonical values and private evidence; retain the first part's spelling.
+        def evidence(row: dict[str, str]) -> dict[str, str]:
+            return {k: v for k, v in row.items() if k != "amount_raw"}
+
         rows = [
-            row if all(other[i] == row for other in others) else conflict
+            row if all(evidence(other[i]) == evidence(row) for other in others) else conflict
             for i, row in enumerate(rows)
         ]
 

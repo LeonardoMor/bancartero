@@ -5,9 +5,11 @@ from datetime import datetime
 from hashlib import sha256
 from unicodedata import normalize
 
+from bancartero.money import NUMBER, canonical, compact
+
 HEADER = r"Estimado\(a\) Cliente (?P<name>[^:@]{1,120}) Davivienda le informa que se realizó "
 TIME = r"(?P<time>[0-9]{2}/[0-9]{2}/[0-9]{4}, a las [0-9]{2}:[0-9]{2}:[0-9]{2})"
-MONEY = r"Monto: (?P<currency>CRC|USD) (?P<amount>(?:0|[1-9][0-9]{0,11})\.[0-9]{2})"
+MONEY = rf"Monto: (?P<currency>CRC|USD) (?P<amount>{NUMBER})"
 SUBJECT_TIME = r"[0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2}"
 _FOOTER = "En Davivienda estamos a su servicio. Este mensaje es generado automáticamente. Si usted no reconoce esta transacción, por favor comuníquese de inmediato a través de cualquiera de los siguientes canales: Teléfono Rojo: 2287-1111 Chat de atención en línea Correo electrónico: CostaRica_Clientes@davivienda.cr"
 _CARD_FOOTER = _FOOTER.replace("es generado", "ha sido generado").replace(
@@ -36,7 +38,7 @@ def headers_match(sender: str, subject: str, row: dict[str, str]) -> bool:
 
 
 def fields(text: str, pattern: re.Pattern[str]) -> dict[str, str] | None:
-    line = " ".join(normalize("NFC", text).split())
+    line = compact(normalize("NFC", text))
     for footer in (_FOOTER, _CARD_FOOTER):
         if line.endswith(" " + footer):
             line = line.removesuffix(" " + footer)
@@ -44,7 +46,7 @@ def fields(text: str, pattern: re.Pattern[str]) -> dict[str, str] | None:
     else:
         return None
     m = pattern.fullmatch(line)
-    if not m or m["amount"] == "0.00":
+    if not m:
         return None
     for key in ("name", "concept", "merchant", "city"):
         if key in pattern.groupindex:
@@ -56,6 +58,7 @@ def fields(text: str, pattern: re.Pattern[str]) -> dict[str, str] | None:
             ):
                 return None
     try:
+        amount = canonical(m["amount"], limit=12)
         stamp = datetime.strptime(m["time"], "%d/%m/%Y, a las %H:%M:%S")
     except ValueError:
         return None
@@ -63,7 +66,8 @@ def fields(text: str, pattern: re.Pattern[str]) -> dict[str, str] | None:
         "status": "parsed",
         "local_time": stamp.isoformat(),
         "reference": m["ref"],
-        "amount": m["amount"],
+        "amount": amount,
+        "amount_raw": m["amount"],
         "currency": m["currency"],
         "_evidence": sha256(line.encode()).hexdigest(),
     }

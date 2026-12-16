@@ -7,6 +7,7 @@ import re
 from unicodedata import normalize
 
 from bancartero.banks import Template
+from bancartero.money import compact
 
 from .common import _NEGATIVE, _date, _money
 
@@ -62,12 +63,10 @@ def _purchase(fields: dict[str, str]) -> dict[str, str]:
             or sum(c.isdigit() for c in merchant) >= 13
         ):
             raise ValueError
-        currency, amount = _money(fields["monto"])
         result = {
             "status": "parsed",
             "merchant": merchant,
-            "amount": amount,
-            "currency": currency,
+            **_money(fields["monto"]),
             "instrument_last4": card[1],
             "occurred_at": _date(fields["fecha"].replace(" ,", ",")),
         }
@@ -86,7 +85,8 @@ def _purchase(fields: dict[str, str]) -> dict[str, str]:
 
 def parse_cards(text: str) -> list[dict[str, str]]:
     """Read BAC label/value pairs independent of table cell whitespace."""
-    text = re.sub(r"[\u200b-\u200d\ufeff]", "", normalize("NFC", text))
+    # Repair split words and labels, but never remove a character beside a digit.
+    text = re.sub(r"(?<![0-9])[\u200b-\u200d\ufeff]+(?![0-9])", "", normalize("NFC", text))
     text = _JOINED_TIME.sub(r"\1 ", text)
     text = re.sub(_BRAND + r"(?=\s*[*•]{4,})", r"\g<0>:", text, flags=re.IGNORECASE)
     parts = _LABEL.split(text)
@@ -114,14 +114,14 @@ def parse_cards(text: str) -> list[dict[str, str]]:
                 # Only a standalone transaction heading clearly belongs to the next block.
                 heading = _HEADING.search(tail)
                 if heading and _NEGATIVE.match(heading[1]):
-                    blocks[-1][previous] = " ".join(tail[: heading.start()].split())
+                    blocks[-1][previous] = compact(tail[: heading.start()])
                 else:
                     review.add(len(blocks) - 1)
             blocks.append({})
         fields = blocks[-1]
         if key in fields:
             fields["duplicate"] = key
-        fields[key] = " ".join(parts[i + 1].split())
+        fields[key] = compact(parts[i + 1])
         previous = key
 
     markers = {"card", "tipo de transaccion", "monto", "comercio"}

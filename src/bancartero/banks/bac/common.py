@@ -5,7 +5,8 @@
 
 import re
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+
+from bancartero.money import NUMBER, canonical
 
 _NEGATIVE = re.compile(
     r"\b(?:rechaz|deneg|negad|declin|revers|anul|devolu|reembols|refund|no\s+aprobad|no\s+autoriz)",
@@ -64,20 +65,13 @@ def _date(value: str) -> str:
     return stamp.isoformat(timespec="seconds" if second else "minutes")
 
 
-def _money(value: str) -> tuple[str, str]:
-    match = re.fullmatch(
-        r"(CRC|USD|₡) *(\d+(?:[.,]\d{1,2})?|\d{1,3}(?:,\d{3})+\.\d{1,2}|"
-        r"\d{1,3}(?:\.\d{3})+,\d{1,2})",
-        value,
-        re.ASCII | re.IGNORECASE,
-    )
+def _money(value: str) -> dict[str, str]:
+    match = re.fullmatch(rf"(CRC|USD|₡) *({NUMBER})", value, re.ASCII | re.IGNORECASE)
     if not match:
         raise ValueError
     currency, number = match.groups()
-    currency = currency.upper()
-    if number.rfind(",") > number.rfind("."):
-        number = number.replace(".", "").replace(",", ".")
-    amount = Decimal(number.replace(",", ""))
-    if amount <= 0:
-        raise ValueError
-    return "CRC" if currency == "₡" else currency, f"{amount:.2f}"
+    return {
+        "currency": "CRC" if currency == "₡" else currency.upper(),
+        "amount": canonical(number, limit=16),
+        "amount_raw": number,
+    }

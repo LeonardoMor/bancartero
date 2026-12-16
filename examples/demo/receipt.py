@@ -2,13 +2,14 @@ import re
 from datetime import datetime
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, canonical
 
 
 def parse(text: str) -> list[dict[str, str]]:
     match = re.fullmatch(
         r"(?P<local_time>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2})\|(?P<reference>[0-9]{10})\|"
         r"(?P<instrument_last4>[0-9]{4})\|(?P<merchant>[A-Za-z]+)\|(?P<currency>CRC) "
-        r"(?P<amount>(?:0|[1-9][0-9]*)\.[0-9]{2})",
+        rf"(?P<amount_raw>{NUMBER})",
         text.strip(),
     )
     if not match:
@@ -17,9 +18,11 @@ def parse(text: str) -> list[dict[str, str]]:
         datetime.fromisoformat(match["local_time"])
     except ValueError:
         return [{"status": "needs_review", "reason": "invalid_date"}]
-    if match["amount"] == "0.00":
+    try:
+        amount = canonical(match["amount_raw"])
+    except ValueError:
         return [{"status": "needs_review", "reason": "invalid_amount"}]
-    return [{"status": "parsed", **match.groupdict()}]
+    return [{"status": "parsed", "amount": amount, **match.groupdict()}]
 
 
 TEMPLATE = Template(

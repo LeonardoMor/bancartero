@@ -80,7 +80,9 @@ def message(body: bytes) -> bytes:
 def test_demo(demo: banks.Bank, body: bytes, identity: str) -> None:
     [event] = parse(message(body))
     assert event["template"] == identity and event["bank"] == demo.name
-    assert event["amount"] == "12.34" and event["trust"] == "unverified"
+    assert event["amount"] == event["amount_raw"] == "12.34" and event["trust"] == "unverified"
+    [whole] = parse(message(body.replace(b"12.34", b"1 234")))
+    assert whole["amount"] == "1234.00" and whole["amount_raw"] == "1 234"
 
 
 def test_ambiguous(demo: banks.Bank, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -3,20 +3,21 @@ import re
 from hashlib import sha256
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, compact
 
-from .common import DATE, MONEY, fields
+from .common import DATE, fields
 
 _CARD = re.compile(
     r"Estimado \(a\) cliente, El Banco Popular le informa de la transacción realizada en "
     rf"(?P<merchant>[^:@]{{1,120}}) el (?P<time>{DATE} a las [0-9]{{2}}:[0-9]{{2}}), "
     r"con la tarjeta VISA (?:ORO PREF\. SIN P|INT\. PREF\. SIN) (?P<suffix>[0-9]{4}), Auth # [0-9]{6}, "
-    rf"Ref # (?P<reference>[0-9]{{12}}), por (?P<amount>{MONEY})(?P<currency>Colones|Dolares US)"
+    rf"Ref # (?P<reference>[0-9]{{12}}), por (?P<amount>{NUMBER})(?P<currency>Colones|Dolares US)"
 )
 _SHORT = re.compile(
     r"El Banco Popular le informa de la transacción realizada en (?P<merchant>[^:@]{1,120}) el "
     rf"(?P<time>(?:{DATE}|[0-9]{{2}}-[0-9]{{2}}-[0-9]{{4}}) a las [0-9]{{2}}:[0-9]{{2}}), "
     r"con la tarjeta (?:VISA INT\. PREF\. SIN|VS) (?P<suffix>[0-9]{4}), Auth # [0-9]{6}, "
-    rf"Ref # (?P<reference>[0-9]{{12}}), por (?P<amount>{MONEY}) (?P<currency>CRC|USD|Colones|Dolares US)\. "
+    rf"Ref # (?P<reference>[0-9]{{12}}), por (?P<amount>{NUMBER}) (?P<currency>CRC|USD|Colones|Dolares US)\. "
     r"En caso de dudas, favor llamar al 800-257-0422\.(?: Banco Popular)?"
 )
 # Whitespace-free fingerprints: HTML support footers truncate at p, pá or pág.
@@ -29,7 +30,7 @@ _FOOTERS = {
 
 
 def parse(text: str) -> list[dict[str, str]]:
-    line, separator, footer = " ".join(text.split()).partition(" Cualquier duda")
+    line, separator, footer = compact(text).partition(" Cualquier duda")
     if "con la tarjeta" not in line:
         return []
     if not separator and (short := _SHORT.fullmatch(line)):

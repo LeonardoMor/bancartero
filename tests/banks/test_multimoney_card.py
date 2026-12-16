@@ -49,6 +49,7 @@ def test_purchase(body: str, subject: str) -> None:
         "status": "parsed",
         "currency": "CRC",
         "amount": "2000.00",
+        "amount_raw": "2,000.00",
         "local_time": "2025-03-22T14:03:04",
         "merchant": "EXAMPLE MARKET CR",
     }
@@ -69,6 +70,10 @@ def test_purchase(body: str, subject: str) -> None:
     "body",
     [
         OLD.replace("total: ¢2", "total: ¢3"),
+        OLD.replace("total: ¢2,000.00", "total: ¢2000,01"),
+        NEW.replace("170.00", "1.700"),
+        NEW.replace("170.00", "1234567890123"),
+        OLD.replace("2,000.00", "1234567890123"),
         OLD.replace("¢", "$"),
         NEW.replace("2,000.00", "20,00.00"),
         NEW.replace("2,000.00", "0.00"),
@@ -120,6 +125,14 @@ def test_private_evidence(field: str) -> None:
     result = event(SECOND, NEW, NEW.replace(field, changed[field]))
     assert result["reason"] == "conflicting_bodies"
     assert "amount" not in result
+
+
+@pytest.mark.parametrize("raw", ["2,000", "2 000,0", "2000", "2.000,00"])
+@pytest.mark.parametrize("installment", ["170", "0.00"])
+def test_numeric_total(raw: str, installment: str) -> None:
+    body = NEW.replace("2,000.00", raw, 1).replace("170.00", installment)
+    row = event(SECOND, body, body)
+    assert (row["amount_raw"], row["amount"]) == (raw, "2000.00")
 
 
 def test_support_copy_is_not_transaction_evidence() -> None:

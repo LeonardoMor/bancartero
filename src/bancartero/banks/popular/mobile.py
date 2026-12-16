@@ -2,12 +2,13 @@
 import re
 
 from bancartero.banks import Template
+from bancartero.money import NUMBER, compact
 
-from .common import DATE, MONEY, NOTICES, fields
+from .common import DATE, NOTICES, fields
 
 _SENT = re.compile(
     r"Estimado cliente, el Banco Popular le informa que ha transferido un Sinpe Móvil "
-    rf"del teléfono (?P<source>[0-9]{{8}}) por un monto de (?P<amount>{MONEY}) "
+    rf"del teléfono (?P<source>[0-9]{{8}}) por un monto de (?P<amount>{NUMBER}) "
     r"(?P<currency>CRC) al teléfono (?P<target>[0-9]{8}) de (?P<destination>[^:@]{1,100})\. "
     r"Referencia (?P<reference>[0-9]{25})\.Fecha y hora "
     rf"(?P<time>{DATE} [0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}} [AP]M) "
@@ -18,14 +19,15 @@ _SENT = re.compile(
     r"Identificación Origen: [0-9-]{9,20} Origen de Fondos: (?P=source) "
     r"Nombre Destino: (?P=destination) Identificación Destino: [0-9-]{9,20} "
     r"Entidad Destino: (?P<entity>[^:@]{1,100}) Teléfono Destino: (?P=target) "
-    r"Moneda: (?P=currency) Monto Enviado: (?P=amount) Comisión: 0{1,2}\.00 "
-    r"Total debitado: (?P=amount) Descripción: (?P<description>[^:@]{1,140}) "
+    rf"Moneda: (?P=currency) Monto Enviado: (?P<sent>{NUMBER}) Comisión: 0{{1,2}}(?:[.,]0{{1,2}})? "
+    rf"Total debitado: (?P<total>{NUMBER})"
+    r" Descripción: (?P<description>[^:@]{1,140}) "
     r"Tipo de Movimiento: Débito"
 )
 
 
 def parse(text: str) -> list[dict[str, str]]:
-    line = " ".join(text.split())
+    line = compact(text)
     if "Transacción SINPE" not in line:
         return []
     return fields(line, _SENT, "%d/%m/%Y %I:%M:%S %p")

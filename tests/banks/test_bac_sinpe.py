@@ -42,6 +42,7 @@ def test_transfer(direction: str) -> None:
         "kind": "transfer",
         "direction": direction,
         "amount": "10000.00",
+        "amount_raw": "10,000.00",
         "currency": "CRC",
         "account_last4": "0000",
         "reference": "0000000000000000000000001",
@@ -330,8 +331,10 @@ REJECTED = (
 )
 
 
-def test_explicit_decline_only() -> None:
-    [event] = parse(notice(REJECTED, REJECTED))
+@pytest.mark.parametrize("amount", ["100.00", "1 000,5"])
+def test_explicit_decline_only(amount: str) -> None:
+    body = REJECTED.replace("100.00", amount)
+    [event] = parse(notice(body, body))
     assert event["status"] == "ignored" and event["reason"] == "declined"
     SCHEMA.validate(event)
     assert not {"direction", "account_last4", "amount", "reference"}.intersection(event)
@@ -345,6 +348,7 @@ def test_explicit_decline_only() -> None:
         REJECTED.replace("Ejemplo.", "Ejemplo. Se acreditó."),
         REJECTED.replace("Ejemplo.", "Ejemplo USD 5."),
         REJECTED.replace("100.00", "0.00"),
+        REJECTED.replace("100.00", "1,000"),
         REJECTED.replace("15/01", "32/01"),
         REJECTED.replace("100.00 Dolares", "100.00"),
     ],
@@ -398,6 +402,24 @@ def test_currency_memo_scope_and_conflict() -> None:
         assert event["status"] == "needs_review"
     [conflict] = parse(notice(body, body.replace("USD.", "dolares.")))
     assert conflict.get("reason") == "conflicting_bodies"
+
+
+@pytest.mark.parametrize(
+    ("body", "original"),
+    [
+        (CREDIT, "10,000.00"),
+        (DEBIT, "123.00"),
+        (RECEIVED, "123.00"),
+        (CYCLE, "100.00"),
+        (DESTINATION, "100,000.00"),
+    ],
+)
+def test_sinpe_formats(body: str, original: str) -> None:
+    from bancartero.banks.bac.sinpe import parse_sinpe
+
+    [row] = parse_sinpe(body.replace(original, "1\u202f234,5"))
+    assert (row["amount_raw"], row["amount"]) == ("1\u202f234,5", "1234.50")
+    assert parse_sinpe(body.replace(original, "1,234"))[0]["status"] == "needs_review"
 
 
 def test_usd_and_private_row() -> None:

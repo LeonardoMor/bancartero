@@ -65,6 +65,7 @@ def check(image: str, arch: str) -> None:
         if data:
             item = json.loads(actual)
             assert item["merchant"] == "Example Market" and item["amount"] == "12450.00"
+            assert item["amount_raw"] == "12,450.00"
         if args == ("banks",):
             assert b"demo" not in actual.lower()
     for name in ("LICENSE", "THIRD_PARTY_NOTICES", "schema/event-v1.json"):
