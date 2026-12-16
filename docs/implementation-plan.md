@@ -1,6 +1,6 @@
 # Bancartero implementation plan
 
-**Status:** offline parser and [Gmail watcher preview](watch.md); live validation, delivery and release are pending. **Release policy:** keep source and images private until the owner reviews the first release. **License:** MIT. **Distribution:** one Docker image on GHCR, including the CLI. No host installer, AUR recipe, npm or PyPI distribution.
+**Status:** offline parser, [Gmail watcher preview](watch.md) and [local file delivery](delivery.md); live validation and release are pending. **Release policy:** keep source and images private until the owner reviews the first release. **License:** MIT. **Distribution:** one Docker image on GHCR, including the CLI. No host installer, AUR recipe, npm or PyPI distribution.
 
 ## Purpose and limits
 
@@ -10,7 +10,7 @@ Convert Costa Rican banking emails into portable, validated events. The same Pyt
 
 ## Decisions
 
-- Use Python 3.14, `uv` with a committed lockfile, `pytest`, Ruff and mypy. Prefer `email`, `decimal`, `zoneinfo`, `imaplib`, `sqlite3`, `tomllib`, `json` and `hmac`. Add a runtime dependency only for a demonstrated gap, such as HTML table decoding. Keep development tools out of the runtime image.
+- Use Python 3.14, `uv` with a committed lockfile, `pytest`, Ruff and mypy. Prefer `email`, `decimal`, `zoneinfo`, `imaplib`, `sqlite3`, `tomllib`, `json` and `tempfile`. Add a runtime dependency only for a demonstrated gap, such as HTML table decoding. Keep development tools out of the runtime image.
 - A versioned JSON Schema is the compatibility contract. Emit newline-delimited JSON, one record per event. Preserve source precision and direction. Separate transaction amount from billed amount. Use positive decimal strings and explicit currencies, not floats, implicit signs or FX guesses. Use `America/Costa_Rica` only where the source format establishes local time. Do not substitute delivery time, today's date, CRC or an assumed debit.
 - Distinguish `parsed`, `needs_review` and `ignored`. Require a stable event ID, schema version, template identity, trust state and outcome. Review events explain missing evidence with machine-readable codes. Only parsed events with verified mail provenance are candidates for automation. Offline data is unverified by default. A verified decline is ignored, not recorded as spending. An unknown transactional template goes to review, not silent discard.
 - Store only necessary normalized data; never full card numbers, raw MIME or credentials. Treat all email fields as data, never as instructions. No email replies, link fetching, remote images, attachment execution or payload logging.
@@ -73,13 +73,13 @@ Work in order. For every behavior, commit the smallest reproducible failing test
 
 **Exit:** `tests/test_watch.py` and `tests/test_store.py` simulate delivery while disconnected, already-read mail, crash before commit, UID reset, spoofing, duplicate mail and multiple rows. Every eligible item is recoverable; no mailbox mutation. Require a separately approved live read-only smoke test before claiming provider compatibility.
 
-### M4 — Durable delivery and optional Hermes example
+### M4 — Durable local file delivery
 
-- [ ] Implement `src/bancartero/delivery.py` and `tests/test_delivery.py`. Offer atomic event files on a mounted volume or authenticated HTTPS delivery. Use timestamped HMAC over exact bytes, strict destination configuration, no redirects, timeouts and bounded retry backoff. Retain failed items, expose backlog health and restrict storage permissions. Define retention for acknowledged items. Do not discard pending items on expiry or disk pressure.
-- [ ] Document at-least-once semantics: retry the same ID; receivers must persist and deduplicate before acknowledging. A transport acknowledgment is not proof of a downstream booking. Simulate receiver failure after persistence, repeated delivery, bad signatures, restart and a full volume.
-- [ ] Add `examples/hermes/README.md` and `preview.py`. A script-only job drains the local event directory, validates the schema, deduplicates and prints a masked preview. An optional signed wake signal speeds it up; a timer covers missed signals. Keep the directory authoritative, not the webhook response. Do not mount a profile or Docker socket. Docker loopback is not host loopback.
+- [x] Publish watcher events atomically on a private mounted volume. Report the unpublished backlog and retain pending and published records without expiry.
+- [x] Document the [consumer contract](delivery.md), including at-least-once delivery, durable deduplication, retries, permissions and recovery. Keep consumer implementations and platform-specific examples in separate projects.
+- [x] Test restart, replay, conflicting files, consumer failure, batch limits and a full volume with fictional data.
 
-**Exit:** a synthetic event survives a consumer outage and yields one logical preview after recovery. No budget access, LLM call or public endpoint is needed. Validate the private host route separately before enabling event-driven mode.
+**Exit:** a synthetic event survives a consumer outage and produces one logical record after recovery. No network or external account is required.
 
 ### M5 — Docker-only release
 
