@@ -63,6 +63,14 @@ _SHAPES = {
         "properties": {"occurred_at": _OFFSET},
         "required": ["occurred_at"],
     },
+    "local_card": {
+        "$ref": "#/$defs/card",
+        "properties": {
+            "local_time": {"type": "string", "pattern": "^" + _MINUTES + "$"},
+            "reference": {"type": "string", "pattern": "^[0-9]{8}$"},
+        },
+        "required": ["local_time", "reference"],
+    },
     "local_receipt": {
         "$ref": "#/$defs/card",
         "properties": {

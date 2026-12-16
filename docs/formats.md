@@ -36,6 +36,12 @@ The exact subject `Tu transacción fue procesada ¡Revisá tu comprobante!`, suc
 
 Times are local as printed, without an inferred offset. Notices cannot establish ownership, authenticity or final settlement.
 
+## Banco Nacional — Voucher Digital (fixture preview)
+
+`bn.voucher.v1` adapts [Movo’s template](https://github.com/jbrown230/Movo/blob/4352efcd7063722c6ae268f5d2318bd62d28ec61/web/src/domain/emailParser/templates/bnVoucher.js). Verified against public fictional examples, not a private mailbox. Only `bncontacto@bncr.fi.cr` with subject `Voucher Digital` is eligible. This is routing, not authentication.
+
+Require the purchase wording, repeated merchant and timestamp, masked card, numeric authorization and reference, explicit CRC or USD and a recognized footer. Preserve the local minute rather than inventing a time zone. The final three-letter country token is omitted from the merchant; the city is retained. Authorization and recipient are not exported. Other operations, including declines and refunds, require review. A purchase voucher is not proof of settlement.
+
 ## Not supported yet
 
 Other issuers, other transfer formats, generic account movements, PDF vouchers, statements and forwarded messages are outside this preview. Do not interpret a missing event as proof that no transaction took place.

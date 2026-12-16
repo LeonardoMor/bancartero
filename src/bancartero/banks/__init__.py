@@ -22,6 +22,7 @@ class Template:
         "local_service",
         "local_payment",
         "local_cash",
+        "local_card",
         "notice",
     ]
     subject: str | Callable[[str], bool] | None = None
