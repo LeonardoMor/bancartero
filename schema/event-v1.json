@@ -144,6 +144,23 @@
         "occurred_at"
       ]
     },
+    "local_card": {
+      "$ref": "#/$defs/card",
+      "properties": {
+        "local_time": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^[0-9]{8}$"
+        }
+      },
+      "required": [
+        "local_time",
+        "reference"
+      ]
+    },
     "local_receipt": {
       "$ref": "#/$defs/card",
       "properties": {
@@ -449,6 +466,44 @@
         "status": {
           "const": "needs_review"
         }
+      }
+    },
+    {
+      "properties": {
+        "bank": {
+          "const": "Banco Nacional"
+        },
+        "template": {
+          "const": "bn.voucher.v1"
+        },
+        "status": {
+          "enum": [
+            "parsed",
+            "needs_review"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "parsed"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/local_card",
+        "properties": {
+          "kind": {
+            "const": "card_purchase"
+          },
+          "direction": {
+            "const": "debit"
+          }
+        },
+        "required": [
+          "kind",
+          "direction"
+        ]
       }
     },
     {
