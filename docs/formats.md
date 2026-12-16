@@ -10,6 +10,7 @@ Coverage is based on synthetic MIME, not an audit of a customer's mailbox. The B
 
 - Use explicit currency and exact positive amounts rather than inferring CRC or rounding a float. Support CRC and USD purchases; no exchange-rate conversion.
 - Use the purchase time in Costa Rica, not email receipt time. Do not substitute noon for a missing time. Keep the card suffix separate from merchant text.
+- Accept masked AMEX, VISA, MASTER or MASTERCARD labels with or without a colon. Only strip a complete recognized support/legal footer after the final amount. An empty reference on that layout is omitted. Older subscription/preference footers and unknown trailers require review.
 - Keep declines out of spending. A refund, reversal, ambiguous layout or unsupported transaction type is not an ordinary purchase.
 - Output each row, not just the first purchase. Compare decoded MIME alternatives rather than booking both versions. Conflicting readings require review.
 

@@ -10,9 +10,29 @@ from bancartero.banks import Template
 
 from .common import _NEGATIVE, _date, _money
 
+# Flattened table cells can join a card label directly to the purchase time.
+_BRAND = r"\b(?:amex|visa|mastercard|master)"
+_JOINED_TIME = re.compile(
+    r"([0-9]:[0-9]{2}(?:\s*[ap]\.?\s*m)?)(?=(?:amex|visa|mastercard|master)\s*(?::|[*•]{4,}))",
+    re.IGNORECASE,
+)
 _LABEL = re.compile(
-    r"(comercio|ciudad\s+y\s+pa[ií]s|fecha|amex|visa|mastercard|autorizaci[oó]n|"
+    rf"(comercio|ciudad\s+y\s+pa[ií]s|fecha|{_BRAND}|autorizaci[oó]n|"
     r"referencia|tipo\s+de\s+transacci[oó]n|monto|estado)\s*:",
+    re.IGNORECASE,
+)
+# Match the entire known trailer; never discard arbitrary text after the amount.
+_FOOTER = re.compile(
+    r"¿?Tiene dudas sobre esta transacción\s*\? Puede contactarnos vía WhatsApp "
+    r"presionando aquí\s*\. O bien escríbanos al [0-9]{4}-[0-9]{4} agregando la palabra "
+    r'[“"]alerta[”"]\. Este comprobante de su transacción hace referencia al artículo '
+    r"18 y 19 del reglamento del sistema de tarjetas de pago establecidos por el BCCR\. "
+    r"Conozca más de nuestras promociones, productos y servicios ingresando a: "
+    r"https://www\.baccredomatic\.com/es-cr "
+    r"(?:Comunicado válido únicamente para Costa Rica\. |"
+    r"Este comunicado es válido únicamente para el país de Costa Rica\. Seguridad (?:\| )?)"
+    r"Políticas de privacidad (?:\| )?Términos y condiciones "
+    r"TODOS LOS DERECHOS RESERVADOS\. 20[0-9]{2} © BAC INTERNATIONAL BANK$",
     re.IGNORECASE,
 )
 _HEADING = re.compile(r"\n[ \t]*transacci[oó]n[ \t]+(\w+)[ \t]*\r?\n\s*$", re.IGNORECASE)
@@ -49,7 +69,7 @@ def _purchase(fields: dict[str, str]) -> dict[str, str]:
             "amount": amount,
             "currency": currency,
             "instrument_last4": card[1],
-            "occurred_at": _date(fields["fecha"]),
+            "occurred_at": _date(fields["fecha"].replace(" ,", ",")),
         }
         if "referencia" in fields:
             ref = fields["referencia"]
@@ -67,13 +87,15 @@ def _purchase(fields: dict[str, str]) -> dict[str, str]:
 def parse_cards(text: str) -> list[dict[str, str]]:
     """Read BAC label/value pairs independent of table cell whitespace."""
     text = re.sub(r"[\u200b-\u200d\ufeff]", "", normalize("NFC", text))
+    text = _JOINED_TIME.sub(r"\1 ", text)
+    text = re.sub(_BRAND + r"(?=\s*[*•]{4,})", r"\g<0>:", text, flags=re.IGNORECASE)
     parts = _LABEL.split(text)
     blocks: list[dict[str, str]] = [{}]
     review: set[int] = set()
     previous = ""
     for i in range(1, len(parts), 2):
         key = " ".join(parts[i].split()).lower().replace("ó", "o").replace("í", "i")
-        if key in {"amex", "visa", "mastercard"}:
+        if key in {"amex", "visa", "mastercard", "master"}:
             key = "card"
         # A lone repeated merchant conflicts with the current purchase.
         if (
@@ -107,6 +129,11 @@ def parse_cards(text: str) -> list[dict[str, str]]:
         return []
     if _NEGATIVE.search(parts[0]):
         review.update(range(len(blocks)))
+    last = blocks[-1]
+    if previous == "monto" and (footer := _FOOTER.search(last["monto"])):
+        last["monto"] = last["monto"][: footer.start()].rstrip()
+        if last.get("referencia") == "":
+            del last["referencia"]
     results = [_purchase(block) for block in blocks]
     for i in review:
         if results[i]["status"] == "parsed":

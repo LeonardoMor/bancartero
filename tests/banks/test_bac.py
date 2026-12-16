@@ -23,6 +23,64 @@ EXPECTED = {
 }
 
 
+FOOTER = """
+¿Tiene dudas sobre esta transacción?
+Puede contactarnos vía WhatsApp presionando aquí. O bien escríbanos al 0000-0000 agregando la palabra "alerta".
+Este comprobante de su transacción hace referencia al artículo 18 y 19 del reglamento del sistema de tarjetas de pago establecidos por el BCCR.
+Conozca más de nuestras promociones, productos y servicios ingresando a: https://www.baccredomatic.com/es-cr
+Comunicado válido únicamente para Costa Rica.
+Políticas de privacidad | Términos y condiciones
+TODOS LOS DERECHOS RESERVADOS. 2026 © BAC INTERNATIONAL BANK"""
+
+
+@pytest.mark.parametrize("brand", ["AMEX:", "AMEX", "VISA", "MASTERCARD"])
+@pytest.mark.parametrize("empty", [True, False])
+def test_complete_receipt(brand: str, empty: bool) -> None:
+    text = PURCHASE.replace("AMEX:", brand)
+    expected = EXPECTED.copy()
+    if empty:
+        text = text.replace("00012345", "")
+        del expected["reference"]
+    assert parse_cards(text + FOOTER) == [expected]
+
+
+@pytest.mark.parametrize("extra", ["Reverso", "USD 2.00", "Estado: Pendiente", "otro"])
+def test_unrecognized_footer(extra: str) -> None:
+    assert_review(PURCHASE + FOOTER + " " + extra)
+    assert_review(PURCHASE + FOOTER.replace("BCCR", extra))
+
+
+def test_legacy_receipt() -> None:
+    trailer = FOOTER.replace(
+        "Comunicado válido únicamente para Costa Rica.",
+        "Este comunicado es válido únicamente para el país de Costa Rica. Seguridad |",
+    )
+    assert parse_cards(PURCHASE.replace("AMEX:", "MASTER") + trailer) == [EXPECTED]
+    assert parse_cards(PURCHASE.replace("2026,", "2026 ,") + FOOTER) == [EXPECTED]
+    assert_review(PURCHASE.replace("AMEX:", "UNKNOWN") + trailer)
+
+
+@pytest.mark.parametrize("brand", ["MASTER", "MASTERCARD", "VISA", "AMEX"])
+def test_mask_without_separator(brand: str) -> None:
+    assert parse_cards(PURCHASE.replace("AMEX: ", brand)) == [EXPECTED]
+
+
+@pytest.mark.parametrize("brand", ["MASTER", "MASTERCARD", "VISA", "AMEX"])
+def test_not_a_card_label(brand: str) -> None:
+    text = PURCHASE.replace("AMEX: ***********0000\n", "")
+    assert_review(text.replace("Costa Rica", f"Costa Rica\nWEB{brand}: ****0000"))
+
+
+@pytest.mark.parametrize("suffix", [" PM", "pm", " p. m", "P.M", " p m", " p.m."])
+def test_joined_period_and_card(suffix: str) -> None:
+    text = PURCHASE.replace("17:22:00\n", "05:22:00" + suffix)
+    assert parse_cards(text) == [EXPECTED]
+
+
+def test_joined_period_requires_known_brand() -> None:
+    assert_review(PURCHASE.replace("17:22:00\nAMEX", "05:22:00 PMWEBMASTER"))
+
+
 def test_purchase() -> None:
     assert parse_cards(PURCHASE) == [EXPECTED]
     assert parse_cards(PURCHASE.replace("Autorización: 000001\n", "")) == [EXPECTED]
