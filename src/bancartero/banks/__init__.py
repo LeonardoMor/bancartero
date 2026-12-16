@@ -26,6 +26,8 @@ class Template:
         "local_card_seconds",
         "card_seconds_ref12",
         "card_minutes_ref12",
+        "merchant_seconds",
+        "account_seconds_ref25",
         "mobile_transfer",
         "mobile_minutes",
         "account_minutes_ref25",
@@ -42,6 +44,7 @@ class Bank:
     name: str
     senders: frozenset[str]
     templates: tuple[Template, ...]
+    domains: frozenset[str] = frozenset()
 
     @property
     def review_id(self) -> str:
@@ -81,6 +84,7 @@ def discover() -> list[Bank]:
                 "offset_transfer",
                 "local_transfer",
                 "account_minutes_ref25",
+                "account_seconds_ref25",
             ):
                 raise ValueError(f"Invalid row direction: {template.id}")
             if not template.kind.strip() or not template.direction.strip():
@@ -92,4 +96,19 @@ def discover() -> list[Bank]:
                 raise ValueError(f"Invalid or duplicate template: {template.id}")
             ids.add(template.id)
         banks.append(bank)
+    owners = {domain: bank for bank in banks for domain in bank.domains}
+    for bank in banks:
+        hosts = {s.split("@")[1] for s in bank.senders}
+        if not bank.domains <= hosts or any(
+            owners.get(host, bank) is not bank for host in hosts
+        ):
+            raise ValueError(f"Invalid or shared domain: {bank.name}")
     return banks
+
+
+def routes() -> tuple[dict[str, Bank], dict[str, Bank]]:
+    banks = discover()
+    return (
+        {sender: bank for bank in banks for sender in bank.senders},
+        {domain: bank for bank in banks for domain in bank.domains},
+    )

@@ -2,17 +2,19 @@
 
 import re
 
-from .banks import discover
+from .banks import routes
 
-_PREFIX = {
+_ENCRYPTED_PREFIX = (
     "delivered-to",
-    "x-google-smtp-source",
+    "received",
+    "x-forwarded-encrypted",
     "x-received",
     "arc-seal",
     "arc-message-signature",
     "arc-authentication-results",
     "return-path",
-}
+)
+_PREFIX = (set(_ENCRYPTED_PREFIX) - {"received"}) | {"x-google-smtp-source"}
 _DATE = (
     r"; (?:mon|tue|wed|thu|fri|sat|sun), \d\d? [a-z]{3} \d{4} "
     r"\d\d:\d\d:\d\d [+-]\d{4}(?: \([a-z]{2,5}\))?"
@@ -33,16 +35,29 @@ def _aligned(results: str, domain: str) -> bool:
     if host != "mx.google.com":
         return False
     expected = re.escape(domain)
+    signature = r' header\.s=[\w-]+(?:\.[\w-]+)* header\.b=("?)([a-z0-9+/]+={0,2})\1'
     patterns = {
-        "dkim": rf"dkim=pass header\.i=@{expected}"
-        r'(?: header\.s=[\w.-]+ header\.b=(?:[a-z0-9+/=]+|"[a-z0-9+/=]+"))?',
+        "dkim": rf"dkim=pass header\.i=@{expected}(?:{signature})?",
         "dmarc": rf"dmarc=pass (?:\(p=\w+ sp=\w+ dis=\w+\) )?header\.from={expected}",
         "spf": r"spf=pass (?:\(google\.com: [^()=;]+\) )?smtp\.mailfrom=[\w.+@-]+",
     }
+    relay = {"baccredomatic.cr": "amazonses.com", "multimoney.com": "mandrillapp.com"}.get(
+        domain
+    )
+    if relay:
+        patterns["relay"] = rf"dkim=pass header\.i=@{re.escape(relay)}{signature}"
+    fragments = set()
     for method in methods:
-        pattern = patterns.pop(method.partition("=")[0], None)
-        if not pattern or not re.fullmatch(pattern, method, re.ASCII):
+        for key, pattern in patterns.items():
+            if match := re.fullmatch(pattern, method, re.ASCII):
+                if key in {"dkim", "relay"} and match[2]:
+                    fragments.add(match[2])
+                break
+        else:
             return False
+        del patterns[key]
+    if relay and "relay" not in patterns and (len(fragments) != 2 or "spf" in patterns):
+        return False
     return "dkim" not in patterns and "dmarc" not in patterns
 
 
@@ -51,7 +66,7 @@ def _gmail(fields: list[tuple[str, str]], domain: str) -> bool:
         return False
     # Stop at the first external hop; never search earlier deliveries for a pass.
     trace = iter(fields)
-    for name, value in trace:
+    for index, (name, value) in enumerate(trace):
         if name in _PREFIX:
             continue
         if name != "received":
@@ -60,11 +75,18 @@ def _gmail(fields: list[tuple[str, str]], domain: str) -> bool:
             continue
         if not _INBOUND.fullmatch(value):
             return False
+        prefix = tuple(k for k, _ in fields[:index])
         break
     else:
         return False
+    if "x-forwarded-encrypted" in prefix and (
+        prefix != _ENCRYPTED_PREFIX or not re.fullmatch(r"[!-~][ -~]*", fields[2][1])
+    ):
+        return False
     name, results = next(trace, ("", ""))
     if name == "received-spf":
+        if results.partition(" ")[0] != "pass":
+            return False
         name, results = next(trace, ("", ""))
     return (
         name == "authentication-results"
@@ -85,7 +107,7 @@ def assess(header: bytes) -> tuple[str, str]:
             invalid = True
         fields.append((key.strip(), re.sub(r"[ \t\n]+", " ", value).strip(" ")))
 
-    registry = {sender: bank.name for bank in discover() for sender in bank.senders}
+    registry, domains = routes()
     senders = [v for k, v in fields if k == "from"]
     for value in senders:
         match = _FROM.fullmatch(value)
@@ -93,14 +115,17 @@ def assess(header: bytes) -> tuple[str, str]:
             # A malformed list may identify a bank for review, never for acceptance.
             for token in re.split(r'[ ,:;<>"()]', value):
                 if token in registry:
-                    return registry[token], "invalid_headers"
+                    return registry[token].name, "invalid_headers"
             continue
         sender = match[1] or match[2]
         if sender in registry:
-            bank = registry[sender]
+            bank = registry[sender].name
             if invalid or len(senders) != 1 or re.search(r"[\x00-\x1f\x7f]", value):
                 return bank, "invalid_headers"
             if not _gmail(fields, sender.split("@")[1]):
                 return bank, "unverified_sender"
             return bank, ""
+        domain = sender.partition("@")[2]
+        if len(senders) == 1 and domain in domains:
+            return domains[domain].name, "invalid_headers" if invalid else "unknown_sender"
     return "", ""

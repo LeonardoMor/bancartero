@@ -56,7 +56,7 @@ def test_gmail(tmp_path: Path) -> None:
     from bancartero.config import load
 
     settings = load(config(tmp_path))
-    assert settings.mailbox == "[Gmail]/All Mail" and settings.interval == 60
+    assert settings.mailbox == "[Gmail]/All Mail" and settings.interval == 1500
     assert settings.password() == "example-only" and "example-only" not in repr(settings)
     assert settings.database == tmp_path / "events.sqlite"
     assert "reader" not in settings.source
@@ -69,8 +69,8 @@ def test_gmail(tmp_path: Path) -> None:
         'host="mail.invalid"',
         'password="example-only"',
         "interval=true",
-        "interval=0",
-        "interval=1800",
+        "interval=4",
+        "interval=1501",
         'mailbox="INBOX\\r\\nBAD"',
         'mailbox="*"',
         'mailbox=""',

@@ -1,0 +1,121 @@
+"""Original MultiMoney receipts: explicit reception or applied real-time debit."""
+
+import re
+from datetime import datetime
+from hashlib import sha256
+from unicodedata import normalize
+
+from bancartero.banks import Template
+from bancartero.banks.multimoney.status import UNSAFE_STATUS
+
+_CURRENT = "Transacción realizada"
+_OLD = "¡Transferencia Exitosa!"
+_HELLO = r"Transacción realizada Hola [^,:@]{1,100}, "
+_DETAILS = r"Conocé más detalles sobre la operación realizada : Resumen de operación: "
+_MONEY = (
+    r"(?P<sign>[¢$])(?P<amount>0|[1-9][0-9]{0,11}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,3})"
+    r"\.(?P<cents>[0-9]{2})"
+)
+_TIME = r"(?P<time>[0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2})"
+_REF = r"(?P<ref>[0-9]{25})"
+_SUMMARY = rf"Monto: {_MONEY} Fecha: {_TIME} Referencia: {_REF}"
+_ACCOUNT = r"CR(?:[0-9]{16}|(?:[0-9]{2})?\*{4})[0-9]{4}"
+_HOLDER = r"[^:@]{1,120}"
+_SOURCE = rf"(?P<currency>CRC|USD) {_ACCOUNT}"
+_DEST = rf"(?P=currency) (?P<account>{_ACCOUNT})"
+_ACCOUNTS = (
+    rf" Cuenta origen: Titular: {_HOLDER} Cuenta: {_SOURCE}"
+    rf" Cuenta destino: Titular: {_HOLDER} Cuenta: {_DEST}"
+)
+_CREDIT = re.compile(
+    _HELLO
+    + r"Recepción de fondos (?:Aquí más detalles sobre la transferencia realizada: Resumen de operación: |"
+    + _DETAILS
+    + r")Concepto: [^:@]{1,180} "
+    + _SUMMARY
+    + _ACCOUNTS
+)
+_DEBIT = re.compile(
+    _HELLO
+    + r"Notificación de transferencia Te informamos que se aplicó un débito en tiempo real a tu cuenta\. "
+    + _DETAILS
+    + r"Cuenta: (?P<account>CR[0-9]{2}\*{4}[0-9]{4}) Concepto: Débito aplicado por otra entidad financiera "
+    + _SUMMARY
+)
+_BAR = " " + "-" * 50 + " "
+_LEGACY = re.compile(
+    r"¡Hola![^:@]{1,100} Recepción de fondos Resumen de Operación Concepto [^:@]{1,180}"
+    rf"{_BAR}Monto {_MONEY}{_BAR}Fecha {_TIME}{_BAR}Referencia {_REF}"
+    rf" Cuenta Origen Titular {_HOLDER}{_BAR}Cuenta {_SOURCE}"
+    rf" Cuenta Destino Titular {_HOLDER}{_BAR}Cuenta {_DEST}"
+)
+_FOOTERS = (
+    " Recordá que en la app recibís tres veces más intereses ",
+    " ¿No fuiste vos? ",
+    " MultiMoney Smart es un producto de Financiera MultiMoney S.A., ",
+    " Smart es un producto seguro de Financiera MultiMoney S.A., ",
+    " Financiera MultiMoney S.A., es una entidad supervisada por la ",
+)
+_BAD = re.compile(
+    UNSAFE_STATUS + r"|agendad|futur",
+    re.IGNORECASE,
+)
+
+
+def parse_transfer(text: str) -> list[dict[str, str]]:
+    line = " ".join(normalize("NFC", text).split())
+    review = [{"status": "needs_review", "reason": "invalid_transfer"}]
+    if (
+        _BAD.search(line)
+        or line.casefold().count("referencia") != 1
+        or line.casefold().count("monto") != 1
+    ):
+        return review
+    legacy = line.startswith("¡Hola!")
+    match = (_LEGACY if legacy else _CREDIT).match(line)
+    if not match and not legacy:
+        match = _DEBIT.match(line)
+    if not match:
+        if (
+            line.startswith(_CURRENT)
+            and "Notificación de transferencia" in line
+            and "Cuenta origen:" in line
+            and "Cuenta destino:" in line
+        ):
+            return [{"status": "needs_review", "reason": "ambiguous_direction"}]
+        return review
+    footer = line[match.end() :]
+    if not footer.startswith(" Encontranos por tu canal favorito " if legacy else _FOOTERS):
+        return review
+    currency = "CRC" if match["sign"] == "¢" else "USD"
+    amount = match["amount"].replace(",", "") + "." + match["cents"]
+    if amount == "0.00" or match.groupdict().get("currency", currency) != currency:
+        return review
+    try:
+        when = datetime.strptime(match["time"], "%d/%m/%Y %H:%M:%S")
+    except ValueError:
+        return review
+    return [
+        {
+            "status": "parsed",
+            "amount": amount,
+            "currency": currency,
+            "direction": "debit" if match.re is _DEBIT else "credit",
+            "reference": match["ref"],
+            "local_time": when.isoformat(),
+            "account_last4": match["account"][-4:],
+            "_subject": _OLD if legacy else _CURRENT,
+            "_evidence": sha256(match[0].encode()).hexdigest(),
+        }
+    ]
+
+
+TEMPLATE = Template(
+    id="multimoney.transfer.v1",
+    kind="transfer",
+    direction="from_row",
+    shape="account_seconds_ref25",
+    parse=parse_transfer,
+    subject=lambda s: s in (_CURRENT, _OLD),
+    headers_match=lambda sender, subject, row: subject == row["_subject"],
+)

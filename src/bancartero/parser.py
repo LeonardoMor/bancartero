@@ -4,7 +4,7 @@ from email import policy
 from email.parser import BytesHeaderParser
 from email.utils import getaddresses
 
-from .banks import discover
+from .banks import routes
 from .events import events
 from .mail import bodies
 
@@ -16,9 +16,14 @@ def parse(raw: bytes) -> list[dict[str, str | int]]:
     if len(senders) != 1:
         return []
     sender = senders[0][1].lower()
-    bank = next((b for b in discover() if sender in b.senders), None)
+    addresses, domains = routes()
+    bank = addresses.get(sender)
     if bank is None:
-        return []
+        local, _, domain = sender.partition("@")
+        if not local or domain not in domains:
+            return []
+        review = {"status": "needs_review", "reason": "unknown_sender"}
+        return events(raw, [[review]], domains[domain], None)
     subjects = BytesHeaderParser(policy=policy.default).parsebytes(raw).get_all("Subject", [])
     matches = []
     for template in bank.templates:

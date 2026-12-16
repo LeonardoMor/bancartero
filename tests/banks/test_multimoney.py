@@ -1,0 +1,145 @@
+from email.message import EmailMessage
+
+import pytest
+from jsonschema import Draft202012Validator
+
+from bancartero.parser import parse
+from bancartero.schema import schema
+
+TITLE = "Transacción realizada"
+DETAILS = "Conocé más detalles sobre la operación realizada : Resumen de operación: "
+HEADER = "Transacción realizada Hola Ana, "
+REF = "0" * 24 + "1"
+FIELDS = "Monto: ¢1,250.50 Fecha: 16/02/2026 13:05:00 Referencia: " + REF
+FOOTER = " Recordá que en la app recibís tres veces más intereses por tus ahorros."
+CREDIT = (
+    HEADER
+    + "Recepción de fondos "
+    + DETAILS
+    + "Concepto: Ejemplo "
+    + FIELDS
+    + " Cuenta origen: Titular: Ejemplo Uno Cuenta: CRC CR****0001"
+    + " Cuenta destino: Titular: Ana Ejemplo Cuenta: CRC CR****0002"
+    + FOOTER
+)
+DEBIT = (
+    HEADER
+    + "Notificación de transferencia Te informamos que se aplicó un débito en tiempo real a tu cuenta. "
+    + DETAILS
+    + "Cuenta: CR00****0003 Concepto: Débito aplicado por otra entidad financiera "
+    + FIELDS
+    + FOOTER
+)
+SEP = " " + "-" * 50 + " "
+OLD = (
+    "¡Hola!Ana Recepción de fondos Resumen de Operación Concepto Ejemplo"
+    + SEP
+    + "Monto ¢1,250.50"
+    + SEP
+    + "Fecha 16/02/2026 13:05:00"
+    + SEP
+    + "Referencia "
+    + REF
+    + " Cuenta Origen Titular Ejemplo Uno"
+    + SEP
+    + "Cuenta CRC CR"
+    + "0" * 19
+    + "1"
+    + " Cuenta Destino Titular Ana Ejemplo"
+    + SEP
+    + "Cuenta CRC CR"
+    + "0" * 19
+    + "2"
+    + " Encontranos por tu canal favorito Teléfono"
+)
+
+
+def event(text: str, subject: str = TITLE, alt: str | None = None) -> dict[str, str | int]:
+    msg = EmailMessage()
+    msg["From"] = "MultiMoney <multimoneycr@multimoney.com>"
+    msg["Subject"] = subject
+    msg.set_content(text, cte="quoted-printable")
+    if alt:
+        msg.add_alternative("<p>" + alt + "</p>", subtype="html", cte="base64")
+    [row] = parse(msg.as_bytes())
+    Draft202012Validator(schema()).validate(row)
+    return row
+
+
+@pytest.mark.parametrize(
+    ("text", "direction", "suffix"),
+    [(CREDIT, "credit", "0002"), (DEBIT, "debit", "0003"), (OLD, "credit", "0002")],
+)
+@pytest.mark.parametrize("usd", [True, False])
+def test_transfer(text: str, direction: str, suffix: str, usd: bool) -> None:
+    title = "¡Transferencia Exitosa!" if text == OLD else TITLE
+    if usd:
+        text = text.replace("CRC", "USD").replace("¢", "$")
+    row = event(text, title, text)
+    assert row["template"] == "multimoney.transfer.v1"
+    assert row["status"] == "parsed" and row["trust"] == "unverified"
+    assert row["direction"] == direction and row["account_last4"] == suffix
+    assert row["local_time"] == "2026-02-16T13:05:00" and row["reference"] == REF
+    assert row["amount"] == "1250.50" and row["currency"] == ("USD" if usd else "CRC")
+    assert "Ejemplo" not in str(row) and "CR0000" not in str(row)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        CREDIT.replace("Recepción de fondos", "Notificación de transferencia"),
+        CREDIT.replace("CRC CR****0001", "USD CR****0001"),
+        CREDIT.replace("CR****0001", "CR0001"),
+        CREDIT.replace("16/02", "31/02"),
+        CREDIT.replace("Ejemplo ", "Extorno ", 1),
+        CREDIT.replace("Concepto:", "Concepto: ANULADO"),
+        CREDIT.replace(FOOTER, " Pendiente"),
+        CREDIT + CREDIT,
+        CREDIT.replace("Concepto:", "Concepto: NO ACREDITAR"),
+        CREDIT.replace("Concepto:", "Concepto: NO FUE APLICADA"),
+        CREDIT.replace("Concepto:", "Concepto: Reintegro"),
+        DEBIT + " monto: $200.00",
+        DEBIT + " Operación sin aprobar",
+        DEBIT + " Operaciónsin aprobar",
+        DEBIT + " No autorizado",
+        CREDIT + " Estado: en espera",
+        DEBIT + " Estado: no completada",
+        CREDIT + " Transferencia no completada",
+        DEBIT + " Estado: indeterminado",
+        CREDIT + " Operación incompleta",
+        CREDIT.replace("¢", ""),
+        DEBIT.replace("1,250.50", "0.00"),
+        DEBIT.replace("1,250.50", "125,0.50"),
+        DEBIT.replace("1,250.50", "1,250.501"),
+        DEBIT.replace("aplicó", "rechazó"),
+        DEBIT.replace(REF, REF + "1"),
+        DEBIT.replace("****", ""),
+        DEBIT.replace("Débito aplicado", "Crédito aplicado"),
+        DEBIT.replace("13:05:00", "25:05:00"),
+        DEBIT.replace(FOOTER, ""),
+        DEBIT + " Transacción rechazada",
+        OLD,
+    ],
+)
+def test_unsafe(text: str) -> None:
+    assert event(text)["status"] == "needs_review"
+
+
+def test_alternatives() -> None:
+    assert (
+        event(CREDIT, alt=CREDIT.replace("Ejemplo Uno", "Otro"))["reason"]
+        == "conflicting_bodies"
+    )
+    assert event(DEBIT, alt=DEBIT.replace("CR00", "CR01"))["reason"] == "conflicting_bodies"
+
+
+@pytest.mark.parametrize(
+    "subject",
+    [
+        "Anulación de compra Multimoney VISA",
+        "Reversamos tu compra",
+        "Notificación de transferencia",
+    ],
+)
+def test_other(subject: str) -> None:
+    assert event(CREDIT, subject)["status"] == "needs_review"

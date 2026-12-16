@@ -45,6 +45,10 @@ def test_supported_banks() -> None:
         replace(BANK, templates=(replace(BANK.templates[0], direction=""),)),
         replace(BANK, senders=frozenset()),
         replace(BANK, name=OTHER.name),
+        replace(BANK, domains=frozenset({"*.baccredomatic.cr"})),
+        replace(BANK, domains=frozenset({"unrelated.invalid"})),
+        replace(BANK, senders=BANK.senders | {"other@promerica.fi.cr"}),
+        replace(BANK, senders=BANK.senders | {"other@promerica.fi.cr"}, domains=OTHER.domains),
         replace(BANK, senders=OTHER.senders),
         replace(BANK, templates=OTHER.templates),
         replace(BANK, templates=(replace(BANK.templates[0], id="bac.card"),)),
@@ -87,6 +91,16 @@ def test_ambiguous(demo: banks.Bank, monkeypatch: pytest.MonkeyPatch) -> None:
     )
     [event] = parse(message(FIRST))
     assert event["reason"] == "ambiguous_template" and "amount" not in event
+
+
+def test_domain_only_identifies_bank(demo: banks.Bank) -> None:
+    raw = message(FIRST).replace(b"notify@demo.invalid", b"other@DEMO.INVALID")
+    [row] = parse(raw)
+    assert row["bank"] == demo.name and row["reason"] == "unknown_sender"
+    assert row["status"] == "needs_review" and row["trust"] == "unverified"
+    assert "amount" not in row
+    for domain in (b"sub.demo.invalid", b"demo.invalid.evil", b"notdemo.invalid"):
+        assert parse(raw.replace(b"DEMO.INVALID", domain)) == []
 
 
 def test_schema_drift() -> None:

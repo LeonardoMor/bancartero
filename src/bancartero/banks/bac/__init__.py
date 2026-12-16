@@ -12,6 +12,7 @@ _CARD_SENDERS = frozenset(
     }
 )
 BANK = Bank(
+    domains=frozenset({"baccredomatic.cr", "baccredomatic.com", "notificacionesbaccr.com"}),
     name="BAC",
     senders=_CARD_SENDERS
     | {

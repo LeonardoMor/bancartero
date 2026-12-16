@@ -3,4 +3,4 @@ username = "reader@example.invalid"
 password_file = "/run/secrets/gmail"
 database = "/state/events.sqlite"
 mailbox = "[Gmail]/All Mail"
-interval = 60 # seconds; idle renewal / polling fallback, 5 to 1500
+interval = 1500 # seconds; IDLE renewal / polling fallback, 5 to 1500

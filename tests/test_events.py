@@ -29,6 +29,7 @@ ROW = {
     [
         ("card_seconds_ref12", 12, True),
         ("card_minutes_ref12", 12, False),
+        ("account_seconds_ref25", 25, True),
         ("mobile_transfer", 25, True),
         ("mobile_minutes", 25, False),
         ("account_minutes_ref25", 25, False),
@@ -48,6 +49,21 @@ def test_reference_and_time_precision(shape: str, width: int, seconds: bool) -> 
     validator.validate(row)
     assert not validator.is_valid({**row, "reference": "1" * (width - 1)})
     assert not validator.is_valid({**row, "local_time": minute if seconds else minute + ":15"})
+
+
+def test_merchant_without_card_number() -> None:
+    v = Draft202012Validator(
+        {"$defs": event_schema()["$defs"], "$ref": "#/$defs/merchant_seconds"}
+    )
+    row = {"merchant": "Demo", "local_time": "2025-01-01T00:00:00", "currency": "CRC"}
+    v.validate(row)
+    for invalid in (
+        {"merchant": ""},
+        {"local_time": "2025-01-01T00:00"},
+        {"currency": "USD"},
+        {"reference": "123"},
+    ):
+        assert not v.is_valid({**row, **invalid})
 
 
 def test_popular_mobile_requires_crc() -> None:

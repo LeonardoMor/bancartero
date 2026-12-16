@@ -43,7 +43,7 @@ def load(path: Path) -> Settings:
         values = tomllib.load(f)
     username = values.pop("username", None)
     mailbox = values.pop("mailbox", "[Gmail]/All Mail")
-    interval = values.pop("interval", 60)
+    interval = values.pop("interval", 1500)
     password = values.pop("password_file", None)
     database = values.pop("database", None)
     if (
