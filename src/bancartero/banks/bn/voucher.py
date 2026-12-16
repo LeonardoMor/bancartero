@@ -30,26 +30,47 @@ _HELP = re.compile(
     r"a tarjetas de crédito y débito sean dirigidas a nuestro CENTRO ESPECIALIZADO DE TARJETAS, "
     r"al teléfono [0-9]{4}-[0-9]{4} opción 1-1\. Para consultas relacionadas con cualquier otro "
     r"servicio del Banco Nacional, por favor, contacte a nuestro CENTRO DE LLAMADAS, "
-    r"al teléfono [0-9]{4}-[0-9]{4}\. Muchas gracias$"
+    r"al teléfono [0-9]{4}-[0-9]{4}\. Muchas gracias\.?$"
 )
 _UNSAFE = re.compile(
     # HTML cells can join a status to the preceding word without a separator.
     r"rechaz|deneg|negad|declin|revers|anul|devol|devuelt|revert|extorn|"
     r"reintegr|reembols|refund|pendiente|cancel|"
-    r"fallid|no ?aprobad|no ?autoriz|retenid|programad|\b(?:no\b|estado|total\b|monto|comprobante|autoriz|retir|"
+    r"fallid|no ?aprobad|no ?autoriz|retenid|\b(?:no\b|estado|total\b|monto|comprobante|autoriz|retir|"
     r"crc\b|usd\b|eur\b)|[₡$€]",
     re.IGNORECASE,
 )
-_RECEIPT = re.compile(
-    r"Estimado señor\(a\): (?P<name>[^\d:@]{1,120}) Reciba un cordial saludo de parte del Banco Nacional\. "
-    r"Por este medio le hacemos llegar el comprobante de Compra ?realizada en "
-    r"(?P<merchant>[^:@]{1,128}) (?P<country>[A-Z]{3}) el (?P<day>[0-9]{1,2}) de "
-    r"(?P<month>[A-Za-z]{4,10}) de (?P<year>[0-9]{4}) ?a las "
-    r"(?P<clock>[0-9]{1,2}:[0-9]{2} [ap]\.m\.) (?P=merchant) (?P=country) "
-    r"(?P<short>[A-Za-z]{3}) (?P=day), (?P=year) - (?P=clock) "
+_GREETING = r"Estimado señor\(a\): "
+_INTRO = (
+    r" Reciba un cordial saludo de parte del Banco Nacional\. "
+    r"Por este medio le hacemos llegar el comprobante de "
+)
+_DATE = r"(?P<day>[0-9]{1,2}) de (?P<month>[A-Za-z]{4,10}) de (?P<year>[0-9]{4})"
+_CARD = (
+    r" (?P=merchant) (?P=country) (?P<short>[A-Za-z]{3}) (?P=day), (?P=year) - (?P=clock) "
     r"(?P<brand>MASTERCARD|VISA) ?\*{4,15}(?P<suffix>[0-9]{4}) "
-    r"NRO\. AUT: (?P<auth>[0-9]{6}) REF: (?P<ref>[0-9]{8}) TOTAL: (?P<currency>CRC|USD) "
+    r"NRO\. AUT: (?P<auth>[0-9]{6}) REF: (?P<ref>[0-9]{8}(?:[0-9]{4})?) TOTAL: (?P<currency>CRC|USD) "
     rf"(?P<amount>{NUMBER})"
+)
+_RECEIPT = re.compile(
+    _GREETING
+    + r"(?P<name>[^\d:@]{1,120})"
+    + _INTRO
+    + r"Compra ?realizada en (?P<merchant>[^:@]{1,128}) (?P<country>[A-Z]{3}) el "
+    + _DATE
+    + r" ?a las (?P<clock>[0-9]{1,2}:[0-9]{2} [ap]\.m\.)"
+    + _CARD
+)
+# In text/plain only the introductory fields are emphasized. Keep literal merchant stars.
+_CURRENT = re.compile(
+    _GREETING
+    + r"(?P<em>\*?)(?P<name>[^\d:@*]{1,120})(?P=em)"
+    + _INTRO
+    + r"(?P=em)COMPRA(?P=em) realizada en (?P=em)(?P<merchant>[^:@]{1,128}) "
+    r"(?P<country>CR|[A-Z]{3})(?P=em) el (?P=em)"
+    + _DATE
+    + r"(?P=em) a las (?P=em)(?P<clock>[0-9]{2}:[0-9]{2})(?P=em)"
+    + _CARD
 )
 
 
@@ -58,7 +79,9 @@ def parse_voucher(text: str) -> list[dict[str, str]]:
     review = [{"status": "needs_review", "reason": "invalid_voucher"}]
     if not line.endswith(" " + _FOOTER):
         return review
-    m = _RECEIPT.fullmatch(line.removesuffix(" " + _FOOTER))
+    body = line.removesuffix(" " + _FOOTER)
+    m = _CURRENT.fullmatch(body) or _RECEIPT.fullmatch(body)
+    # The merchant describes the payee, not whether the purchase is scheduled.
     if not m or _UNSAFE.search(m["name"]) or _UNSAFE.search(m["merchant"]):
         return review
     if (
@@ -69,12 +92,13 @@ def parse_voucher(text: str) -> list[dict[str, str]]:
     try:
         amount = canonical(m["amount"], limit=12)
         month = _MONTHS.index(m["month"].lower().replace("setiembre", "septiembre")) + 1
-        if _SHORT[month - 1] != m["short"].lower():
+        if m["short"].lower() not in (_SHORT[month - 1], _MONTHS[month - 1][:3]):
             return review
         hour, minute = int(m["clock"].split(":")[0]), int(m["clock"].split(":")[1][:2])
-        if not 1 <= hour <= 12:
-            return review
-        hour = hour % 12 + (12 if m["clock"].endswith("p.m.") else 0)
+        if m.re is _RECEIPT:
+            if not 1 <= hour <= 12:
+                return review
+            hour = hour % 12 + (12 if m["clock"].endswith("p.m.") else 0)
         date = datetime(int(m["year"]), month, int(m["day"]), hour, minute)
     except ValueError:
         return review

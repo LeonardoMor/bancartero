@@ -299,7 +299,7 @@
         },
         "reference": {
           "type": "string",
-          "pattern": "^[0-9]{8}$"
+          "pattern": "^[0-9]{8}([0-9]{4})?$"
         }
       },
       "required": [
@@ -906,7 +906,8 @@
         "status": {
           "enum": [
             "parsed",
-            "needs_review"
+            "needs_review",
+            "ignored"
           ]
         }
       },

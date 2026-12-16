@@ -69,6 +69,16 @@ def _decode(part: MIMEPart) -> str:
     return text
 
 
+def html_text(text: str) -> HTMLText:
+    html = _HTML()
+    html.feed(text)
+    html.close()
+    lines = "".join(html.chunks).splitlines()
+    result = HTMLText("\n".join(compact(line) for line in lines if line.strip()))
+    result.cell_lines = lines
+    return result
+
+
 def _extract(part: MIMEPart, depth: int = 0) -> Iterator[str]:
     if depth > 8:
         raise ValueError
@@ -85,12 +95,7 @@ def _extract(part: MIMEPart, depth: int = 0) -> Iterator[str]:
     elif kind in {"text/plain", "text/html"}:
         text = _decode(part)
         if kind == "text/html":
-            html = _HTML()
-            html.feed(text)
-            html.close()
-            lines = "".join(html.chunks).splitlines()
-            text = HTMLText("\n".join(compact(line) for line in lines if line.strip()))
-            text.cell_lines = lines
+            text = html_text(text)
         if not text.strip():
             raise ValueError
         yield text

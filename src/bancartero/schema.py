@@ -107,7 +107,7 @@ _SHAPES = {
         "$ref": "#/$defs/card",
         "properties": {
             "local_time": {"type": "string", "pattern": "^" + _MINUTES + "$"},
-            "reference": {"type": "string", "pattern": "^[0-9]{8}$"},
+            "reference": {"type": "string", "pattern": "^[0-9]{8}([0-9]{4})?$"},
         },
         "required": ["local_time", "reference"],
     },
