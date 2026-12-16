@@ -35,6 +35,14 @@ def parse(raw: bytes) -> list[dict[str, str | int]]:
             if not (subject(subjects[0]) if callable(subject) else subjects[0] == subject):
                 continue
         alternatives = [template.parse(text) for text in texts]
+        if template.headers_match is not None:
+            for rows in alternatives:
+                for i, row in enumerate(rows):
+                    if row["status"] == "parsed" and (
+                        len(subjects) != 1
+                        or not template.headers_match(sender, subjects[0], row)
+                    ):
+                        rows[i] = {"status": "needs_review", "reason": "conflicting_headers"}
         if any(alternatives):
             matches.append((template, alternatives))
     if len(matches) == 1:

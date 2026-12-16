@@ -28,6 +28,7 @@ class Template:
     subject: str | Callable[[str], bool] | None = None
     can_ignore: bool = False
     senders: frozenset[str] | None = None
+    headers_match: Callable[[str, str, dict[str, str]], bool] | None = None
 
 
 @dataclass(frozen=True)
