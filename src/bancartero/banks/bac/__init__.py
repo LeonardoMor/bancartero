@@ -1,8 +1,9 @@
 from dataclasses import replace
 
 from bancartero.banks import Bank
+from bancartero.banks.notices import notice
 
-from . import card, local, payment, service, sinpe, withdrawal
+from . import card, local, payment, redemption, service, sinpe, withdrawal
 
 _CARD_SENDERS = frozenset(
     {
@@ -27,8 +28,17 @@ BANK = Bank(
         replace(sinpe.TEMPLATE, senders=_CARD_SENDERS | {"notificaciones@baccredomatic.cr"}),
         local.TEMPLATE,
         payment.TEMPLATE,
+        redemption.TEMPLATE,
         service.TEMPLATE,
         withdrawal.TEMPLATE,
         withdrawal.CODE,
+        notice(
+            "bac",
+            "alerta@baccredomatic.com",
+            "login",
+            "inicio|sesion",
+            "inicio de sesion|fecha|hora|contrasena",
+            can_ignore=True,
+        ),
     ),
 )

@@ -4,14 +4,16 @@ Start each bank parser with a short origin comment. Link to the original file at
 
 ## Coverage and currencies
 
-All layouts below have fictional test cases. Only explicitly noted checks used
-private mail; those checks do not validate every currency, sender or variant.
+Base new layouts on an observed bank notice or the linked upstream parser.
+Use only reconstructed values and label sets in tests. Tests are not evidence
+that a bank sends a particular variant. Keep upstream ports when there is no
+private sample; do not extend their grammar on that basis.
 The lists describe what a successful parse can emit, not settlement or account
 ownership. Review-only and ignored notices do not emit an amount or currency.
 
-- CRC only: BAC service, Promerica card, Davivienda authorization, MultiMoney card and Banco Popular mobile.
-- CRC or USD: BAC card, SINPE, local transfer, payment and withdrawal; BN voucher and incoming transfer; Davivienda account and card; MultiMoney transfer; BCR card; Banco Popular card, account and incoming SINPE; Wink incoming SINPE.
-- No financial output: BAC withdrawal code, BN DTR, Davivienda two-account transfer, BCR SINPE, Wink outgoing SINPE, payment and card.
+- CRC only: BAC service, BN incoming transfer, Promerica card, MultiMoney card and Banco Popular mobile.
+- CRC or USD: BAC card, SINPE, local transfer, payment and withdrawal; BN voucher; Davivienda account, authorization and card; MultiMoney transfer; BCR card; Banco Popular card, account and incoming SINPE; Wink incoming SINPE.
+- No financial output: BAC withdrawal code, BN DTR, Davivienda two-account transfer, BCR SINPE, Wink outgoing SINPE, payment and card; the notices and receipts below.
 
 ## Monetary fields
 
@@ -63,7 +65,7 @@ Require the purchase wording, repeated merchant and timestamp, masked card, nume
 
 ## Banco Nacional — electronic transfers
 
-`bn.transfer.v1` reports an incoming credit only for explicit transfers **to your account**. The static BNCR receipt uses `bncontacto@bncr.fi.cr`; dated receipts use `bncontactodigital@bncr.fi.cr`. The subject time must match the body to the second (legacy 12-hour subjects use month/day, not day/month). Output includes the destination suffix, reference, local time and CRC or USD amount, not names, account numbers or memo. USD is synthetic-tested only. Free-text contradiction checks are heuristic. The notice does not establish settlement or mailbox ownership.
+`bn.transfer.v1` reports an incoming credit only for explicit transfers **to your account**. The static BNCR receipt uses `bncontacto@bncr.fi.cr`; dated receipts use `bncontactodigital@bncr.fi.cr`. The subject time must match the body to the second (legacy 12-hour subjects use month/day, not day/month). Output includes the destination suffix, reference, local time and an explicit colón amount, not names, account numbers or memo. Only CRC was confirmed for these incoming transfers. Free-text contradiction checks are heuristic. The notice does not establish settlement or mailbox ownership.
 
 `bn.dtr.v1` recognizes processed SINPE DTR confirmations but emits only `needs_review` / `unclear_direction`: a destination alone does not establish which side to book. Do not count it as another transaction.
 
@@ -76,11 +78,11 @@ Original templates for `multimoneycr@multimoney.com`. Preserve local seconds, no
 
 ## Davivienda
 
-The original `davivienda.authorization.v1` template handles `Davivienda Autorizaciones` from `costarica_clientes@davivienda.cr`: the CRC VISA DORA layout with a masked suffix, minute precision and 12-digit reference. The authorization number is compared privately across alternatives. An authorization is not settlement.
+The original `davivienda.authorization.v1` template handles `Davivienda Autorizaciones` from `costarica_clientes@davivienda.cr`: the VISA DORA layout with a masked suffix, minute precision and 12-digit reference. Private checks confirmed `Colones` (CRC) and `Dolares US` (USD). The unit determines currency, not merchant text. The CRC descriptor grammar is unchanged. For USD, only the observed descriptor families containing both `/` and `.`, or both `*` and `+`, are eligible. Other USD descriptors stay in review. The authorization number is compared privately across alternatives. An authorization is not settlement.
 
-The following three templates are based on [Movo’s fictional notices](https://github.com/jbrown230/Movo/tree/4352efcd7063722c6ae268f5d2318bd62d28ec61/tests/fixtures/davivienda-html), not live mailbox samples. Only `bancavirtual@davivienda.cr` routes to these three templates. Subjects select layouts; dated account and purchase subjects must agree with the body date, not the exact notification time. A late notice across midnight requires review. Preserve local seconds, numeric reference and explicit CRC or USD. USD variants are synthetic.
+The following three templates are based on [Movo’s fictional notices](https://github.com/jbrown230/Movo/tree/4352efcd7063722c6ae268f5d2318bd62d28ec61/tests/fixtures/davivienda-html). Only `bancavirtual@davivienda.cr` routes to these three templates. Subjects select layouts; dated account and purchase subjects must agree with the body date, not the exact notification time. A late notice across midnight requires review. Preserve local seconds, numeric reference and explicit CRC or USD. Private checks of account movements covered both currencies; they did not validate every upstream variant.
 
-- `davivienda.account.v1`: explicit savings-account debit or credit, including interest. A SINPE concept alone does not identify the other party or prove ownership. Export only the account suffix, not the concept or customer name.
+- `davivienda.account.v1`: explicit savings-account debit or credit, including interest. Retain Movo’s seven-digit reference and accept the observed six-digit form and single-digit subject hour. An explicit `Pago tarjeta` debit stays in review (`possible_card_repayment`). A SINPE concept alone does not identify the other party or prove ownership. Export only the account suffix, not the concept or customer name.
 - `davivienda.card.v1`: the merchant, location, authorization, masked card, reference and amount layout used for purchases. Export merchant and card suffix, not location or authorization. Free-text status checks are heuristic; the notice does not prove settlement.
 - `davivienda.transfer.v1`: two-account transfer receipts yield `needs_review` / `unclear_direction` only. Unlike Movo, do not infer ownership from matching names or book another credit from the destination alone.
 
@@ -108,3 +110,24 @@ The starting point was [Movo’s fictional examples](https://github.com/jbrown23
 ## Not supported yet
 
 Other issuers, other transfer formats, generic account movements, PDF vouchers, statements and forwarded messages are outside this preview. Do not interpret a missing event as proof that no transaction took place.
+
+## Non-transaction notices and review-only receipts
+
+These Bancartero classifiers use sender, subject and body markers checked in
+an authorized sample. They do not produce a movement or expose financial
+fields. `ignored` means no transaction, not that a security alert is unimportant.
+
+- BAC, BN, Davivienda and Banco Popular: logins. Also BN statements and
+  Davivienda and Banco Popular security changes. Matching transaction labels
+  or currency indicators can prevent an ignore. These are layout checks, not
+  a general classifier of free text.
+- BN service payments: the observed four-word subject shape and receipt
+  fields identify a candidate, not a funding account. BAC rewards redemptions
+  do not establish that a credit posted. Both stay in review.
+- MultiMoney maintenance, restoration, data updates and exchange-rate
+  comparisons stay in review. Quotes are not purchases or currency conversions.
+
+Compare decoded alternatives privately. Differences can result in
+`conflicting_bodies` even for a recognized notice. In particular, the observed
+BN service receipts and MultiMoney notices above had differing alternatives;
+no assumption is made that the differences are cosmetic.

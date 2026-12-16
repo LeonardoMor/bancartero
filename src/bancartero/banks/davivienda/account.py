@@ -13,18 +13,33 @@ _ACCOUNT = re.compile(
     + TIME
     + " "
     + MONEY
-    + r" Concepto: (?P<concept>[^:@]{1,140}) Referencia: \[(?P<ref>[0-9]{7})\]"
+    + r" Concepto: (?P<concept>[^:@]{1,140}) Referencia: \[(?P<ref>[0-9]{6,7})\]"
 )
 _SUBJECT = re.compile("TRANSACCIÓN DAVIVIENDA " + SUBJECT_TIME + " [AP]M")
 
 
+def _pad_hour(subject: str) -> str:
+    return re.sub(r" ([0-9]):", r" 0\1:", subject)
+
+
 def parse_account(text: str) -> list[dict[str, str]]:
-    if "en su cuenta" not in " ".join(text.split()):
+    line = " ".join(text.split())
+    if "en su cuenta" not in line:
         return []
-    return [
-        fields(text, _ACCOUNT)
-        or {"status": "needs_review", "reason": "invalid_account_movement"}
-    ]
+    row = fields(text, _ACCOUNT)
+    if not row:
+        return [{"status": "needs_review", "reason": "invalid_account_movement"}]
+    # An account debit for a card payment is not another purchase.
+    concept = line.partition("Concepto: ")[2].partition(" Referencia:")[0]
+    if row["direction"] == "debit" and "pago tarjeta" in concept.casefold():
+        return [
+            {
+                "status": "needs_review",
+                "reason": "possible_card_repayment",
+                "_evidence": row["_evidence"],
+            }
+        ]
+    return [row]
 
 
 TEMPLATE = Template(
@@ -32,7 +47,7 @@ TEMPLATE = Template(
     kind="account_movement",
     direction="from_row",
     shape="local_transfer",
-    subject=lambda s: bool(_SUBJECT.fullmatch(s)),
-    headers_match=headers_match,
+    subject=lambda s: bool(_SUBJECT.fullmatch(_pad_hour(s))),
+    headers_match=lambda sender, s, row: headers_match(sender, _pad_hour(s), row),
     parse=parse_account,
 )
