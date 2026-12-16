@@ -20,6 +20,16 @@ def _referenced(time_pattern: str, width: int) -> dict[str, object]:
 
 
 _SHAPES = {
+    "account_seconds_ref25": {"$ref": "#/$defs/transfer", **_referenced(_SECONDS, 25)},
+    "merchant_seconds": {
+        "properties": {
+            "merchant": {"type": "string", "minLength": 1},
+            "local_time": {"type": "string", "pattern": "^" + _SECONDS + "$"},
+            "currency": {"const": "CRC"},
+            "reference": False,
+        },
+        "required": ["merchant", "local_time"],
+    },
     "card_seconds_ref12": {"$ref": "#/$defs/card", **_referenced(_SECONDS, 12)},
     "card_minutes_ref12": {"$ref": "#/$defs/card", **_referenced(_MINUTES, 12)},
     "mobile_transfer": {

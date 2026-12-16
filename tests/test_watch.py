@@ -1,4 +1,5 @@
 import imaplib
+import json
 from pathlib import Path
 from types import TracebackType
 from typing import Self
@@ -54,6 +55,15 @@ class Fake:
 
     def wait(self, seconds: int) -> None:
         raise KeyboardInterrupt
+
+
+def test_domain_only_never_fetches_body() -> None:
+    from bancartero import watch
+
+    server = Fake()
+    server.mail[1] = RAW.replace(b"NotificacionBAC@", b"new@")
+    assert watch.read(server, 1)[1] == watch.hold("BAC", "unknown_sender")
+    assert not server.fetched
 
 
 @pytest.fixture
@@ -172,6 +182,80 @@ def test_uid_regression(setup: tuple[Fake, Settings]) -> None:
     assert not server.read and not server.fetched
     with Store(settings.database) as store:
         assert store.start(settings.source, server.validity, 0) == 7
+
+
+@pytest.mark.parametrize(
+    "assessment", [("BAC", ""), ("BAC", "unverified_sender"), ("Other", "")]
+)
+def test_refolded_header(monkeypatch: pytest.MonkeyPatch, assessment: tuple[str, str]) -> None:
+    from bancartero import watch
+
+    server = Fake()
+    peek = b"X-Test: one two\r\n\tthree\r\n" + HEAD
+    folded = b"X-Test: one\r\n  \ttwo three\r\n"
+    server.mail[1] = folded + RAW
+    monkeypatch.setattr(server, "headers", lambda uid: (peek, len(server.mail[1]), 101))
+    monkeypatch.setattr(
+        watch, "assess", {peek: ("BAC", ""), folded + HEAD: assessment}.__getitem__
+    )
+    _, [row] = watch.read(server, 1)
+    if assessment == ("BAC", ""):
+        assert (row["trust"], row["status"]) == ("verified", "parsed")
+    else:
+        assert [row] == watch.hold("BAC", "invalid_message")
+
+
+@pytest.mark.parametrize("field", [b"DKIM-Signature: v=1;", b"Content-Type: text/plain;"])
+def test_space_before_gmail_fold(field: bytes, monkeypatch: pytest.MonkeyPatch) -> None:
+    from bancartero import watch
+
+    server = Fake()
+    original = RAW if field in RAW else field + b" x=example\r\n" + RAW
+    peek = (
+        original.replace(field + b" ", field + b"\r\n ").partition(b"\r\n\r\n")[0] + b"\r\n\r\n"
+    )
+    server.mail[1] = original.replace(field + b" ", field + b" \r\n\t")
+    monkeypatch.setattr(server, "headers", lambda uid: (peek, len(server.mail[1]), 101))
+    monkeypatch.setattr(watch, "assess", lambda h: ("BAC", ""))
+    assert watch.read(server, 1)[1][0]["trust"] == "verified"
+
+
+def test_inconsistent_messages_do_not_block_queue(
+    setup: tuple[Fake, Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from bancartero import watch
+    from bancartero.store import Store
+
+    server, settings = setup
+    watch.run(settings, once=True)
+    prefix = b"X-Test: private value\r\n"
+    server.mail.update(
+        {
+            2: b"X-Test: private  value\r\n" + RAW,
+            3: prefix + HEAD[:-2],
+            4: b"X-Test: private\r\n" + b" " * 65536 + b"value\r\n" + RAW,
+            5: prefix + RAW,
+        }
+    )
+    monkeypatch.setattr(
+        server, "headers", lambda uid: (prefix + HEAD, len(server.mail[uid]), uid)
+    )
+    watch.run(settings, once=True)
+    watch.run(settings, once=True)
+    assert server.fetched == [2, 3, 4, 5]
+    out, err = capsys.readouterr()
+    assert out.splitlines() == ["{}", '{"needs_review": 3, "parsed": 1}', "{}"] and not err
+    with Store(settings.database) as store:
+        rows = [
+            json.loads(p)
+            for (p,) in store.db.execute("SELECT payload FROM events ORDER BY rowid")
+        ]
+    for row in rows[:3]:
+        del row["event_id"]
+        assert [row] == watch.hold("BAC", "invalid_message")
+    assert rows[3]["trust"] == "verified"
 
 
 def test_candidate(setup: tuple[Fake, Settings]) -> None:

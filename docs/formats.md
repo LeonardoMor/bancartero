@@ -48,9 +48,18 @@ Require the purchase wording, repeated merchant and timestamp, masked card, nume
 
 `bn.dtr.v1` recognizes processed SINPE DTR confirmations but emits only `needs_review` / `unclear_direction`: a destination alone does not establish which side to book. Do not count it as another transaction.
 
-## Davivienda — fictional fixture preview
+## MultiMoney Costa Rica
 
-Based on [Movo’s fictional notices](https://github.com/jbrown230/Movo/tree/4352efcd7063722c6ae268f5d2318bd62d28ec61/tests/fixtures/davivienda-html), not live mailbox samples. Only `bancavirtual@davivienda.cr` routes here. Subjects select layouts; dated account and purchase subjects must agree with the body date, not the exact notification time. A late notice across midnight requires review. Preserve local seconds, numeric reference and explicit CRC or USD. USD variants are synthetic.
+Original templates for `multimoneycr@multimoney.com`. Preserve local seconds, not the email delivery time. Amounts use decimal points and optional comma grouping. Do not use the name, narrative or a bank reference as proof of account ownership.
+
+- `multimoney.card.v1`: two CRC Visa purchase layouts (`Compraste con tu multimoney VISA`, `Tu compra fue realizada`). The purchase and total must agree; the installment and due date are not the purchase. These layouts supply neither a card suffix nor a transaction reference. Route separately for account confirmation. Reversals, cancellations, unsupported currencies and conflicting totals are not purchases.
+- `multimoney.transfer.v1`: `¡Transferencia Exitosa!` and `Transacción realizada` with explicit receipt of funds or a real-time debit applied to the recipient’s account. Require CRC/¢ or USD/$, local date and time and a 25-digit reference. For receipts both account currencies must agree with the amount; retain only the destination suffix. For debits retain the explicitly debited account suffix. Generic two-account notifications without a stated direction, mixed currencies and older undated receipts require review. Never infer direction from a memo or a matching name.
+
+## Davivienda
+
+The original `davivienda.authorization.v1` template handles `Davivienda Autorizaciones` from `costarica_clientes@davivienda.cr`: the CRC VISA DORA layout with a masked suffix, minute precision and 12-digit reference. The authorization number is compared privately across alternatives. An authorization is not settlement.
+
+The following three templates are based on [Movo’s fictional notices](https://github.com/jbrown230/Movo/tree/4352efcd7063722c6ae268f5d2318bd62d28ec61/tests/fixtures/davivienda-html), not live mailbox samples. Only `bancavirtual@davivienda.cr` routes to these three templates. Subjects select layouts; dated account and purchase subjects must agree with the body date, not the exact notification time. A late notice across midnight requires review. Preserve local seconds, numeric reference and explicit CRC or USD. USD variants are synthetic.
 
 - `davivienda.account.v1`: explicit savings-account debit or credit, including interest. A SINPE concept alone does not identify the other party or prove ownership. Export only the account suffix, not the concept or customer name.
 - `davivienda.card.v1`: the merchant, location, authorization, masked card, reference and amount layout used for purchases. Export merchant and card suffix, not location or authorization. Free-text status checks are heuristic; the notice does not prove settlement.

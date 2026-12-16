@@ -2,7 +2,7 @@
 
 Turn Costa Rican bank notification emails into structured transaction events, without giving an automation tool your mailbox or bank login.
 
-**Private preview.** Bancartero (*banco* + *cartero*) reads one email from standard input. It recognizes [selected notices](docs/formats.md) from BAC Credomatic, Banco Nacional, Banco de Costa Rica, Banco Popular, Davivienda, Promerica and Wink. The offline parser does not connect to a mailbox or authenticate senders. The opt-in [Gmail watcher](docs/watch.md) checkpoints new mail locally. The separate [file publisher](docs/delivery.md) hands those events to any local consumer. No mode makes bookings or requires an AI model. No image is published. The [implementation plan](docs/implementation-plan.md) covers monitoring, delivery and release.
+**Private preview.** Bancartero (*banco* + *cartero*) reads one email from standard input. It recognizes [selected notices](docs/formats.md) from BAC Credomatic, Banco Nacional, Banco de Costa Rica, Banco Popular, Davivienda, MultiMoney, Promerica and Wink. The offline parser does not connect to a mailbox or authenticate senders. The opt-in [Gmail watcher](docs/watch.md) checkpoints new mail locally. The separate [file publisher](docs/delivery.md) hands those events to any local consumer. No mode makes bookings or requires an AI model. No image is published. The [implementation plan](docs/implementation-plan.md) covers monitoring, delivery and release.
 
 See [Docker Compose and rollback](docs/docker.md) for an offline start, opt-in services and release checks.
 
@@ -21,7 +21,7 @@ Expect a `parsed` event for `Example Market`, `12450.00` CRC. Each output line i
 - `needs_review`: unknown layout, conflicting evidence or incomplete transaction details. See [recognized formats](docs/formats.md). Transfer direction is relative to the named account, not the mailbox owner.
 - `ignored`: recognized non-purchase outcome such as a decline.
 
-Exit `0` means the message was processed, including review outcomes. Unrelated senders produce no events. Exit `1` means the message was invalid or unsupported; `2` indicates bad arguments. Size limit: 1 MiB. Keep stdout private: it may contain financial details.
+Exit `0` means the message was processed, including review outcomes. An unknown address on a registered bank domain produces an unverified `unknown_sender` review, never a transaction. Unrelated domains produce no events. Exit `1` means the message was invalid or unsupported; `2` indicates bad arguments. Size limit: 1 MiB. Keep stdout private: it may contain financial details.
 
 ## Bank modules
 

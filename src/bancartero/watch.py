@@ -2,6 +2,7 @@
 
 import imaplib
 import json
+import re
 import ssl
 import sys
 from collections import Counter
@@ -11,11 +12,14 @@ from typing import Protocol
 
 from .banks import discover
 from .config import Settings
-from .imap import connect
+from .imap import _HEADER_LIMIT, connect
 from .mail import MAX_BYTES
 from .parser import parse
 from .store import ContinuityError, Store
 from .trust import assess
+
+# Gmail can strip trailing whitespace before a fold in BODY[HEADER] only.
+_FOLD = re.compile(rb"(?<![ \t])[ \t]*\r\n[ \t]+")
 
 
 class Mailbox(Protocol):
@@ -55,8 +59,14 @@ def read(session: Mailbox, uid: int) -> tuple[str, list[dict[str, str | int]]]:
     if size > MAX_BYTES:
         return key, hold(bank, "message_too_large")
     raw = session.body(uid, size)
-    if len(raw) != size or not header.endswith(b"\r\n\r\n") or not raw.startswith(header):
+    if len(raw) != size:
         raise imaplib.IMAP4.abort("inconsistent fetch")
+    end = raw.find(b"\r\n\r\n", 0, _HEADER_LIMIT)
+    if end < 0:
+        return key, hold(bank, "invalid_message")
+    full = raw[: end + 4]
+    if assess(full) != (bank, "") or _FOLD.sub(b" ", full) != _FOLD.sub(b" ", header):
+        return key, hold(bank, "invalid_message")
     try:
         rows = parse(raw)
     except ValueError, OverflowError, RecursionError:
