@@ -60,6 +60,14 @@ def test_card_purchase_scheduled_payments_descriptor() -> None:
     assert row["local_time"] == "2025-12-18T03:15" and row["amount"] == "3500.00"
     assert voucher(plain, body.replace("000001", "000002"))["reason"] == "conflicting_bodies"
 
+    # Separate vouchers can describe two actual charges of the same amount.
+    second = voucher(
+        plain.replace("000000000042", "000000000043"),
+        body.replace("000000000042", "000000000043"),
+    )
+    assert second["direction"] == "debit" and second["amount"] == row["amount"]
+    assert second["reference"] != row["reference"] and second["event_id"] != row["event_id"]
+
 
 def test_purchase() -> None:
     compact = (

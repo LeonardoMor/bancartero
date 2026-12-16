@@ -33,14 +33,11 @@ def parse_payment(text: str) -> list[dict[str, str]]:
         )
     ):
         return []
-    # Card service receipts are secondary notices, not a second charge.
-    card_receipt = "pago" in words and "tarjeta" in words
+    # The receipt is not a transaction source, even without a matching voucher.
     return [
         {
-            "status": "ignored" if card_receipt else "needs_review",
-            "reason": "service_payment_receipt"
-            if card_receipt
-            else "payment_source_unconfirmed",
+            "status": "ignored",
+            "reason": "service_payment_receipt",
             "_evidence": sha256(line.encode()).hexdigest(),
         }
     ]
