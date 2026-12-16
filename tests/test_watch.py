@@ -273,3 +273,35 @@ def test_candidate(setup: tuple[Fake, Settings]) -> None:
     server.headers = lambda uid: (HEAD, len(RAW), 12)  # type: ignore[method-assign]
     with pytest.raises(imaplib.IMAP4.abort):
         watch.read(server, 3)
+
+
+def test_cosigned_mail_with_quoted_envelope() -> None:
+    from test_trust import DUAL, MX
+
+    from bancartero import watch
+
+    auth = (
+        DUAL.replace(b"amazonses.com", b"provider.invalid")
+        .replace(
+            b"bounce@example.invalid designates 192.0.2.1)",
+            b"bounce=123@example.invalid designates 192.0.2.1 as permitted sender)",
+        )
+        .replace(
+            b"smtp.mailfrom=bounce@example.invalid",
+            b'smtp.mailfrom="bounce=123@example.invalid"',
+        )
+    )
+    server = Fake()
+    server.mail[1] = MX + auth + RAW
+    assert watch.read(server, 1)[1][0]["trust"] == "verified"
+    for bad in (
+        auth.replace(b'"bounce=123', b'"bounce=999'),
+        auth.replace(b'invalid";', b"invalid;"),
+        auth.replace(b"bounce=123", b"bounce=123 dkim=fail"),
+        auth.replace(b"spf=pass", b"spf=fail"),
+        auth.replace(b"@baccredomatic.cr", b"@unrelated.invalid"),
+        auth.replace(b"dmarc=pass", b"dmarc=fail"),
+    ):
+        server.mail[2] = MX + bad + RAW
+        assert watch.read(server, 2)[1] == watch.hold("BAC", "unverified_sender")
+    assert server.fetched == [1]
