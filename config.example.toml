@@ -1,0 +1,6 @@
+# Gmail only: verified TLS to imap.gmail.com:993. No password in this file.
+username = "reader@example.invalid"
+password_file = "/run/secrets/gmail"
+database = "/state/events.sqlite"
+mailbox = "[Gmail]/All Mail"
+interval = 60 # seconds; idle renewal / polling fallback, 5 to 1500

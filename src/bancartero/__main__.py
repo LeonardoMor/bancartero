@@ -1,65 +1,73 @@
-"""Read one offline message. From is a routing hint, never proof of origin."""
+"""Bancartero command line. Only watch may contact a provider."""
 
 import argparse
 import json
+import re
 import sys
-from email import policy
-from email.parser import BytesHeaderParser
-from email.utils import getaddresses
+from pathlib import Path
 
 from .banks import discover
-from .events import events
-from .mail import MAX_BYTES, bodies
+from .mail import MAX_BYTES
+from .parser import parse
 from .schema import schema
 
-
-def parse(raw: bytes) -> list[dict[str, str | int]]:
-    texts = bodies(raw)
-    headers = BytesHeaderParser().parsebytes(raw)
-    senders = getaddresses(headers.get_all("From", []))
-    if len(senders) != 1:
-        return []
-    sender = senders[0][1].lower()
-    bank = next((b for b in discover() if sender in b.senders), None)
-    if bank is None:
-        return []
-    subjects = BytesHeaderParser(policy=policy.default).parsebytes(raw).get_all("Subject", [])
-    matches = []
-    for template in bank.templates:
-        if template.senders is not None and sender not in template.senders:
-            continue
-        subject = template.subject
-        if subject is not None:
-            if len(subjects) != 1:
-                continue
-            if not (subject(subjects[0]) if callable(subject) else subjects[0] == subject):
-                continue
-        alternatives = [template.parse(text) for text in texts]
-        if template.headers_match is not None:
-            for rows in alternatives:
-                for i, row in enumerate(rows):
-                    if row["status"] == "parsed" and (
-                        len(subjects) != 1
-                        or not template.headers_match(sender, subjects[0], row)
-                    ):
-                        rows[i] = {"status": "needs_review", "reason": "conflicting_headers"}
-        if any(alternatives):
-            matches.append((template, alternatives))
-    if len(matches) == 1:
-        template, alternatives = matches[0]
-        return events(raw, alternatives, bank, template)
-    if not matches:
-        return events(raw, [[]], bank, None)
-    review = {"status": "needs_review", "reason": "ambiguous_template"}
-    return events(raw, [[review]], bank, None)
+__all__ = ["main", "parse"]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="bancartero")
-    parser.add_argument("command", choices=["parse", "banks", "schema"])
-    command = parser.parse_args().command
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("parse")
+    commands.add_parser("banks")
+    commands.add_parser("schema").add_argument("--watch", action="store_true")
+    watcher = commands.add_parser(
+        "watch",
+        allow_abbrev=False,
+        description="Read-only Gmail preview; first start skips existing messages.",
+    )
+    watcher.add_argument("--config", type=Path, required=True)
+    mode = watcher.add_mutually_exclusive_group()
+    mode.add_argument("--once", action="store_true", help="checkpoint a single scan and exit")
+    mode.add_argument(
+        "--dry-run", action="store_true", help="counts only, no database; requires --uids"
+    )
+    watcher.add_argument("--uids", metavar="FIRST:LAST", help="dry run only, at most 500 UIDs")
+    args = parser.parse_args()
+    command = args.command
+    if command == "watch":
+        from .config import load
+        from .store import ContinuityError
+        from .watch import run
+
+        history = None
+        if args.dry_run or args.uids is not None:
+            if not args.dry_run or not re.fullmatch(
+                r"[1-9][0-9]{0,9}:[1-9][0-9]{0,9}", args.uids or ""
+            ):
+                watcher.error("use --dry-run with --uids FIRST:LAST")
+            first, last = map(int, args.uids.split(":"))
+            if not first <= last <= 4294967295 or last - first >= 500:
+                watcher.error("invalid UID range")
+            history = (first, last)
+        try:
+            run(load(args.config), once=args.once, history=history)
+        except KeyboardInterrupt:
+            return 130
+        except ContinuityError:
+            print(
+                "bancartero: mailbox continuity lost; review checkpoint before restarting",
+                file=sys.stderr,
+            )
+            return 1
+        except Exception:  # noqa: BLE001
+            # IMAP, config and parser exceptions can contain private input.
+            print(
+                "bancartero: watcher stopped; check settings, access and state", file=sys.stderr
+            )
+            return 1
+        return 0
     if command == "schema":
-        print(json.dumps(schema(), indent=2))
+        print(json.dumps(schema(watch=args.watch), indent=2))
         return 0
     if command == "banks":
         for bank in discover():
