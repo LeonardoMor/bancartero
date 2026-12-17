@@ -32,7 +32,7 @@ ROW = {
         ("account_seconds_ref25", 25, True),
         ("mobile_transfer", 25, True),
         ("mobile_minutes", 25, False),
-        ("account_minutes_ref25", 25, False),
+        ("account_minutes", 25, False),
     ],
 )
 def test_reference_and_time_precision(shape: str, width: int, seconds: bool) -> None:

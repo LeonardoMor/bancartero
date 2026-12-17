@@ -311,6 +311,27 @@ def test_invalid_account(old: str, new: str) -> None:
     assert mail(NOTICE, ACCOUNT, ALERT.replace(old, new))[0]["status"] == "needs_review"
 
 
+def test_ft_reference_debit() -> None:
+    from jsonschema import Draft202012Validator
+
+    from bancartero.schema import schema
+
+    ref = "FT12345ABCDE"
+    body = ALERT.replace("acredito a", "debito de").replace(REF, ref)
+    [row] = mail(NOTICE, ACCOUNT, body)
+    assert row["status"] == "parsed" and row["direction"] == "debit"
+    assert row["reference"] == ref and row["amount"] == "7654.32"
+    validator = Draft202012Validator(schema())
+    validator.validate(row)
+    assert not validator.is_valid({**row, "direction": "credit"})
+    assert not validator.is_valid({**row, "currency": "USD"})
+    for bad in (ref[:-1], ref + "A", "FT1234XABCDE"):
+        assert mail(NOTICE, ACCOUNT, body.replace(ref, bad))[0]["status"] == "needs_review"
+        assert not validator.is_valid({**row, "reference": bad})
+    for old, new in (("debito de", "acredito a"), ("CRC", "USD")):
+        assert mail(NOTICE, ACCOUNT, body.replace(old, new))[0]["status"] == "needs_review"
+
+
 def test_short_account_footer() -> None:
     body = ALERT.replace("acredito a", "debito de").replace(
         "escribanos a popularenlinea@bp.fi.cr o bien ", ""

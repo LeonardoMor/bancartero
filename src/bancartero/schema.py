@@ -38,7 +38,19 @@ _SHAPES = {
         "properties": {"currency": {"const": "CRC"}},
     },
     "mobile_minutes": _referenced(_MINUTES, 25),
-    "account_minutes_ref25": {"$ref": "#/$defs/transfer", **_referenced(_MINUTES, 25)},
+    "account_minutes": {
+        "properties": {
+            "account_last4": _LAST4,
+            "local_time": {"type": "string", "pattern": "^" + _MINUTES + "$"},
+            "reference": {
+                "type": "string",
+                "pattern": r"^([0-9]{25}|FT[0-9]{5}[A-Z]{5})(?![\s\S])",
+            },
+        },
+        "required": ["account_last4", "local_time", "reference"],
+        "if": {"properties": {"reference": {"pattern": "^FT"}}},
+        "then": {"properties": {"currency": {"const": "CRC"}, "direction": {"const": "debit"}}},
+    },
     "notice": False,
     "card": {
         "properties": {

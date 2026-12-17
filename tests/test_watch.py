@@ -258,6 +258,47 @@ def test_inconsistent_messages_do_not_block_queue(
     assert rows[3]["trust"] == "verified"
 
 
+def test_login_subject_transport(monkeypatch: pytest.MonkeyPatch) -> None:
+    from test_trust import AUTH, MX, TOP
+
+    from bancartero import watch
+    from bancartero.parser import parse
+
+    auth = TOP + MX + AUTH.replace(b"baccredomatic.cr", b"promerica.fi.cr")
+    subject = "Notificación de inicio de sesión".encode("latin-1")
+    preview = subject.decode("utf-8", "replace").encode()
+    full = (
+        auth
+        + b"From: info@promerica.fi.cr\r\nSubject: "
+        + subject
+        + b"\r\nContent-Type: text/html; charset=iso-8859-1\r\n\r\n"
+    )
+    body = (
+        "<p>Inicio de sesión se ha realizado exitosamente.</p>Dispositivo: Ejemplo "
+        "Realizado en: Promerica Móvil Fecha/Hora: 03-03-2026 14:07"
+    ).encode("latin-1")
+    server = Fake()
+    server.mail[1] = full + body
+    peek = full.replace(subject, preview)
+    monkeypatch.setattr(server, "headers", lambda uid: (peek, len(server.mail[1]), 101))
+    [offline] = parse(server.mail[1])
+    assert offline["status"] == "ignored" and offline["trust"] == "unverified"
+    assert (
+        parse(server.mail[1].replace(b"\xf3n de inicio", b"\xf1n de inicio"))[0]["status"]
+        == "needs_review"
+    )
+    assert watch.read(server, 1)[1] == [{**offline, "trust": "verified"}]
+    for raw in (
+        full + body + b" Monto: CRC 100",
+        full + b"unrecognized",
+        full.replace(b"dkim=pass", b"dkim=fail") + body,
+        full.replace(b"Subject: ", b"Subject:  ") + body,
+        full.replace(b"reader@", b"other@") + body,
+    ):
+        server.mail[1] = raw
+        assert watch.read(server, 1)[1] == watch.hold("Promerica", "invalid_message")
+
+
 def test_candidate(setup: tuple[Fake, Settings]) -> None:
     from bancartero import watch
 

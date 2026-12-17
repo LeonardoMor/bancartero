@@ -30,13 +30,14 @@ class Template:
         "account_seconds_ref25",
         "mobile_transfer",
         "mobile_minutes",
-        "account_minutes_ref25",
+        "account_minutes",
         "notice",
     ]
     subject: str | Callable[[str], bool] | None = None
     can_ignore: bool = False
     senders: frozenset[str] | None = None
     headers_match: Callable[[str, str, dict[str, str]], bool] | None = None
+    latin1_subject: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -83,7 +84,7 @@ def discover() -> list[Bank]:
             if template.direction == "from_row" and template.shape not in (
                 "offset_transfer",
                 "local_transfer",
-                "account_minutes_ref25",
+                "account_minutes",
                 "account_seconds_ref25",
             ):
                 raise ValueError(f"Invalid row direction: {template.id}")
