@@ -43,11 +43,11 @@ Coverage is based on synthetic MIME, not an audit of a customer's mailbox. `bac.
 
 Both templates output `kind: transfer`. Only account suffixes are emitted. Do not infer income, spending or a transfer between owned accounts from names, a four-digit suffix or receipt of an email. Consumers need independent account mapping and must reconcile duplicate notices. The parser checks for common contradictory or future wording in free text, not every possible phrasing. A parsed notice is not proof of settlement. Names, free-text concepts and complete IBANs are not output. The bank reference is sensitive. Tests use fictional reconstructions; selected layouts were also checked privately against authorized notices.
 
-## Promerica — CRC card purchase
+## Promerica — CRC card purchase and mobile login
 
 `promerica.card.v1` is an independent implementation checked against one authorized HTML layout. Tests reconstruct the layout with fictional values. The claimed sender `info@promerica.fi.cr` is a routing hint only. The supported layout has a single CRC amount, a masked card, numeric authorization and reference, a merchant and a Spanish date with minute precision.
 
-The exact subject `Tu transacción fue procesada ¡Revisá tu comprobante!`, success heading, detail introduction and ordered receipt fields must match. This template is classified as an outgoing purchase (`parsed`, `card_purchase`, `debit`), not because the notice explicitly states direction. The amount stays positive. `local_time` preserves minute precision without assuming an offset. A refund using the identical template with no distinguishing wording could be misclassified. Other subjects and layouts require review. Unsupported `Monto` currencies, duplicate receipts and detected conflicts suppress receipt fields. Extra amounts are checked heuristically: unfamiliar three-letter codes with whole amounts are checked on standalone lines, not arbitrary prose. No automatic booking.
+The exact subject `Tu transacción fue procesada ¡Revisá tu comprobante!`, success heading, detail introduction and ordered receipt fields must match. This template is classified as an outgoing purchase (`parsed`, `card_purchase`, `debit`), not because the notice explicitly states direction. The amount stays positive. `local_time` preserves minute precision without assuming an offset. A refund using the identical template with no distinguishing wording could be misclassified. Other purchase subjects and layouts require review. Unsupported `Monto` currencies, duplicate receipts and detected conflicts suppress receipt fields. Extra amounts are checked heuristically: unfamiliar three-letter codes with whole amounts are checked on standalone lines, not arbitrary prose. No automatic booking.
 
 ## BAC Credomatic — payments and cardless withdrawals
 
@@ -105,7 +105,7 @@ The starting point was [Movo’s fictional examples](https://github.com/jbrown23
 ### Banco Popular
 
 - `popular.card.v1`: selected Visa credit alerts in CRC or USD. Preserve local minutes and the merchant descriptor including location. Sender/subject combinations, card wording and support footers are restricted. Older notices and debit card alerts outside those layouts require review.
-- `popular.account.v1`: explicit account credits and debits with a masked suffix, local minutes and a 25-digit numeric reference. Other references require review. Selected card and account alerts were privately checked.
+- `popular.account.v1`: explicit account credits and debits with a masked suffix, local minutes and a 25-digit numeric reference. CRC debits also accept `FT` followed by five digits and five uppercase ASCII letters. Other references require review. Selected card and account alerts were privately checked.
 - `popular.sinpe.v1`: applied incoming credit to the masked destination. `popular.mobile.v1`: applied outgoing CRC mobile debit with matching summary and detail and zero commission. There is no account suffix on the mobile debit; do not route by phone. Both SINPE layouts are fixture-tested. Generic DTR and attachment-only notices remain unparsed: an account alert may describe the same funds. Reconcile before booking.
 
 ### Wink (fictional examples only)
@@ -122,6 +122,9 @@ These Bancartero classifiers use sender, subject and body markers checked in
 an authorized sample. They do not produce a movement or expose financial
 fields. `ignored` means no separate transaction to record, not that an alert is unimportant.
 
+- `promerica.login.v1`: ignore only the exact login subject with a successful
+  mobile sign-in, device, channel and date/time markers. The legacy subject
+  is matched by its original Latin-1 bytes, not by replacement characters.
 - BAC, BN, Davivienda and Banco Popular: logins. Also BN statements and
   Davivienda and Banco Popular security changes. Matching transaction labels
   or currency indicators can prevent an ignore. These are layout checks, not

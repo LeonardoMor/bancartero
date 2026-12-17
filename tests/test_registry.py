@@ -134,11 +134,14 @@ def test_generated_contract(demo: banks.Bank) -> None:
     assert conflict["status"] == "needs_review" and "amount" not in conflict
 
 
-def test_promerica_cannot_ignore() -> None:
+def test_promerica_review_and_card_cannot_ignore() -> None:
     [review] = parse(b"From: info@promerica.fi.cr\n\nunknown")
     validator = Draft202012Validator(json.loads(cli("schema")))
-    validator.validate(review)
-    assert not validator.is_valid(review | {"status": "ignored"})
+    assert review["template"] == "promerica.review.v1"
+    for template in ("promerica.review.v1", "promerica.card.v1"):
+        candidate = review | {"template": template}
+        validator.validate(candidate)
+        assert not validator.is_valid(candidate | {"status": "ignored"})
 
 
 @pytest.mark.parametrize("body", [FIRST, SECOND])

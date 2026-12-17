@@ -34,7 +34,14 @@ def parse(raw: bytes) -> list[dict[str, str | int]]:
             if len(subjects) != 1:
                 continue
             if not (subject(subjects[0]) if callable(subject) else subjects[0] == subject):
-                continue
+                if template.latin1_subject is None:
+                    continue
+                # Decoded replacement characters cannot distinguish different legacy bytes.
+                original = next(
+                    (v for k, v in headers.raw_items() if k.lower() == "subject"), ""
+                )
+                if original.encode("ascii", "surrogateescape") != template.latin1_subject:
+                    continue
         alternatives = [template.parse(text) for text in texts]
         if template.headers_match is not None:
             for rows in alternatives:

@@ -18,7 +18,14 @@ def _plain(text: str) -> str:
 
 
 def notice(
-    slug: str, sender: str, reason: str, subject: str, body: str, *, can_ignore: bool = False
+    slug: str,
+    sender: str,
+    reason: str,
+    subject: str,
+    body: str,
+    *,
+    can_ignore: bool = False,
+    latin1_subject: bool = False,
 ) -> Template:
     def matches(value: str) -> bool:
         line = _plain(value)
@@ -52,6 +59,7 @@ def notice(
         shape="notice",
         can_ignore=can_ignore,
         senders=frozenset({sender}),
-        subject=matches,
+        subject=subject if latin1_subject else matches,
+        latin1_subject=subject.encode("latin-1") if latin1_subject else None,
         parse=parse,
     )

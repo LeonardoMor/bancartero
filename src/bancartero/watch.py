@@ -46,6 +46,21 @@ def hold(bank: str, reason: str) -> list[dict[str, str | int]]:
     ]
 
 
+def _notice_rewrite(bank: str, full: bytes, peek: bytes) -> str | None:
+    # Gmail replaces invalid UTF-8 only in the preview. Match one entire registered field.
+    for candidate in discover():
+        if candidate.name != bank:
+            continue
+        for template in candidate.templates:
+            subject = template.latin1_subject
+            if subject is None or template.shape != "notice" or not template.can_ignore:
+                continue
+            field = b"\r\nSubject: " + subject + b"\r\n"
+            if full.replace(field, field.decode("utf-8", "replace").encode(), 1) == peek:
+                return template.id
+    return None
+
+
 def read(session: Mailbox, uid: int) -> tuple[str, list[dict[str, str | int]]]:
     header, size, gmid = session.headers(uid)
     key = sha256(f"gmail:{gmid}".encode()).hexdigest()
@@ -65,11 +80,21 @@ def read(session: Mailbox, uid: int) -> tuple[str, list[dict[str, str | int]]]:
     if end < 0:
         return key, hold(bank, "invalid_message")
     full = raw[: end + 4]
-    if assess(full) != (bank, "") or _FOLD.sub(b" ", full) != _FOLD.sub(b" ", header):
+    if assess(full) != (bank, ""):
         return key, hold(bank, "invalid_message")
+    full, peek = _FOLD.sub(b" ", full), _FOLD.sub(b" ", header)
+    notice = None
+    if full != peek:
+        notice = _notice_rewrite(bank, full, peek)
+        if notice is None:
+            return key, hold(bank, "invalid_message")
     try:
         rows = parse(raw)
     except ValueError, OverflowError, RecursionError:
+        return key, hold(bank, "invalid_message")
+    if notice and (
+        len(rows) != 1 or rows[0]["template"] != notice or rows[0]["status"] != "ignored"
+    ):
         return key, hold(bank, "invalid_message")
     if not rows or any(row["bank"] != bank for row in rows):
         return key, hold(bank, "sender_mismatch")

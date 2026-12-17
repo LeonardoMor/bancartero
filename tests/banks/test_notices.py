@@ -42,6 +42,16 @@ def test_bn_card_receipt(other: str) -> None:
             "login",
         ),
         (
+            "promerica.login.v1",
+            "Notificación de inicio de sesión",
+            (
+                "Inicio de sesión se ha realizado exitosamente. Dispositivo: Demo. "
+                "Realizado en: Promerica Móvil Fecha/Hora: 02-02-2026 10:00"
+            ),
+            "ignored",
+            "login",
+        ),
+        (
             "bn.login.v1",
             "bncr inicio sesion banca",
             "sesion fecha hora clave contrasena ip:",
