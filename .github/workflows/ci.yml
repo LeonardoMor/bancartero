@@ -30,4 +30,4 @@ jobs:
       - run: docker compose --profile '*' config --quiet
 
   images:
-    uses: ./.github/workflows/release.yml
+    uses: ./.github/workflows/smoke.yml
