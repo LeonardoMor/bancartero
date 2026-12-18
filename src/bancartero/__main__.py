@@ -1,4 +1,4 @@
-"""Bancartero command line. Only watch may contact a provider."""
+"""Bancartero command line. Only watch and webhook delivery need network access."""
 
 import argparse
 import json
@@ -23,15 +23,22 @@ def main() -> int:
     delivery = commands.add_parser(
         "deliver",
         allow_abbrev=False,
-        description="Publish up to 100 local events atomically, one file at a time.",
+        description="Publish up to 100 events per batch to one destination.",
     )
     delivery.add_argument("--database", type=Path, required=True)
-    delivery.add_argument("--out", type=Path, required=True)
-    delivery.add_argument("--status", action="store_true", help="count unpublished events only")
+    destination = delivery.add_mutually_exclusive_group(required=True)
+    destination.add_argument("--out", type=Path)
+    destination.add_argument("--webhook", type=Path, metavar="CONFIG")
+    action = delivery.add_mutually_exclusive_group()
+    action.add_argument("--follow", action="store_true", help="drain continuously with backoff")
+    action.add_argument("--status", action="store_true", help="count unpublished events only")
+    delivery.add_argument(
+        "--keep-payloads", action="store_true", help="retain acknowledged JSON in SQLite"
+    )
     watcher = commands.add_parser(
         "watch",
         allow_abbrev=False,
-        description="Read-only Gmail preview; first start skips existing messages.",
+        description="Read-only Gmail; first start skips existing messages.",
     )
     watcher.add_argument("--config", type=Path, required=True)
     mode = watcher.add_mutually_exclusive_group()
@@ -43,17 +50,24 @@ def main() -> int:
     args = parser.parse_args()
     command = args.command
     if command == "deliver":
-        from .delivery import deliver
+        from .delivery import deliver, follow
 
         try:
-            counts = deliver(args.database, args.out, status=args.status)
+            target = args.out
+            if args.webhook:
+                from .webhook import Webhook
+
+                target = Webhook.load(args.webhook, args.database)
+            if args.follow:
+                follow(args.database, target, keep_payloads=args.keep_payloads)
+            counts = deliver(
+                args.database, target, status=args.status, keep_payloads=args.keep_payloads
+            )
         except KeyboardInterrupt:
             return 130
         except Exception:  # noqa: BLE001
             # Filesystem and SQLite errors may include private input.
-            print(
-                "bancartero: delivery stopped; check state and output volume", file=sys.stderr
-            )
+            print("bancartero: delivery stopped; check state and destination", file=sys.stderr)
             return 1
         print(json.dumps(counts))
         return 0

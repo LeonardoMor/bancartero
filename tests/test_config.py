@@ -104,3 +104,10 @@ def test_secret(tmp_path: Path, bad: str) -> None:
         p.write_text({"multi": "test\nother", "empty": "", "long": "x" * 5000}[bad])
     with pytest.raises((ValueError, OSError)):
         settings.password()
+
+
+def test_shared_secret(tmp_path: Path) -> None:
+    from bancartero.config import read_secret
+
+    config(tmp_path)
+    assert read_secret(tmp_path / "secret") == "example-only"

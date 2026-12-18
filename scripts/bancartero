@@ -1,0 +1,22 @@
+#!/bin/sh
+# Optional convenience for Docker users. No daemon, sudo or implicit pull.
+set -eu
+case ${1-} in
+    status)
+        [ "$#" = 1 ] || exit 2
+        exec docker compose -f "${BANCARTERO_COMPOSE:-./compose.yaml}" run --rm -T --no-deps \
+            deliver deliver --database /state/events.sqlite --out /out --status ;;
+    watch|deliver)
+        service=$1
+        if [ "$service" = deliver ]; then
+            for arg do
+                case $arg in --webhook|--webhook=*) service=webhook ;; esac
+            done
+        fi
+        exec docker compose -f "${BANCARTERO_COMPOSE:-./compose.yaml}" run --rm -T --no-deps \
+            "$service" "$@" ;;
+    *)
+        exec docker run --rm -i --pull=never --network none --read-only --log-driver none \
+            --cap-drop=ALL --security-opt=no-new-privileges \
+            "${BANCARTERO_IMAGE:-ghcr.io/leonardomor/bancartero:0.1.0}" "$@" ;;
+esac

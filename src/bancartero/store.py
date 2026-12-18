@@ -8,6 +8,8 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Self
 
+PUBLISHED = "CREATE TABLE IF NOT EXISTS published (event_id TEXT PRIMARY KEY) STRICT"
+
 
 class ContinuityError(Exception):
     """Mailbox or UID continuity cannot be established."""
@@ -81,6 +83,7 @@ class Store:
             saved, epoch, uid = row
             if (saved, epoch) != (source, validity):
                 raise ContinuityError("mailbox or UIDVALIDITY changed")
+            self.db.execute(PUBLISHED)
         self._new = False
         self._mailbox = (source, validity)
         return int(uid)
@@ -100,6 +103,8 @@ class Store:
             for index, row in enumerate(rows):
                 event_id = sha256(f"{message_key}\0{index}".encode()).hexdigest()
                 self.db.execute(
-                    "INSERT INTO events VALUES (?, ?) ON CONFLICT(event_id) DO NOTHING",
-                    (event_id, json.dumps(row | {"event_id": event_id})),
+                    "INSERT INTO events SELECT ?, ? WHERE NOT EXISTS "
+                    "(SELECT 1 FROM published WHERE event_id=?) "
+                    "ON CONFLICT(event_id) DO NOTHING",
+                    (event_id, json.dumps(row | {"event_id": event_id}), event_id),
                 )

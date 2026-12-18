@@ -1,6 +1,6 @@
 # Bancartero implementation plan
 
-**Status:** offline parser, [Gmail watcher preview](watch.md) and [local file delivery](delivery.md); live validation and release are pending. **Release policy:** keep source and images private until the owner reviews the first release. **License:** MIT. **Distribution:** one Docker image on GHCR, including the CLI. No host installer, AUR recipe, npm or PyPI distribution.
+**Status:** offline parser, [Gmail watcher](watch.md) and [durable delivery](delivery.md). **License:** MIT. **Distribution:** Docker on GHCR, optional host wrapper. No AUR, npm or PyPI distribution. This roadmap is historical; use the [configuration reference](configuration.md) for the current interface.
 
 ## Purpose and limits
 
@@ -73,10 +73,10 @@ Work in order. For every behavior, commit the smallest reproducible failing test
 
 **Exit:** `tests/test_watch.py` and `tests/test_store.py` simulate delivery while disconnected, already-read mail, crash before commit, UID reset, spoofing, duplicate mail and multiple rows. Every eligible item is recoverable; no mailbox mutation. Require a separately approved live read-only smoke test before claiming provider compatibility.
 
-### M4 — Durable local file delivery
+### M4 — Durable delivery
 
-- [x] Publish watcher events atomically on a private mounted volume. Report the unpublished backlog and retain pending and published records without expiry.
-- [x] Document the [consumer contract](delivery.md), including at-least-once delivery, durable deduplication, retries, permissions and recovery. Keep consumer implementations and platform-specific examples in separate projects.
+- [x] Publish watcher events atomically on a private mounted volume. Report the unpublished backlog and retain pending events until durable handoff. Support signed webhooks as an alternative.
+- [x] Document the [consumer contract](delivery.md), including at-least-once delivery, durable deduplication, retries, permissions and recovery. Keep personal automation separate; provide a portable [Hermes example](../examples/hermes/README.md).
 - [x] Test restart, replay, conflicting files, consumer failure, batch limits and a full volume with fictional data.
 
 **Exit:** a synthetic event survives a consumer outage and produces one logical record after recovery. No network or external account is required.
@@ -86,13 +86,13 @@ Work in order. For every behavior, commit the smallest reproducible failing test
 - [x] Finalize `Dockerfile`, `.dockerignore`, `compose.yaml`, `.github/workflows/ci.yml` and `.github/workflows/release.yml`. Use an explicit build allowlist, pinned dependencies, non-root runtime, read-only configuration, mounted secrets, persistent state and no published ports. Keep CI test permissions read-only. Never provide real mail, secrets or budget access to tests.
 - [x] Configure [image checks](docker.md) to build the same reviewed commit for `linux/amd64` and `linux/arm64`. Gate each architecture on smoke tests. Compare fixture output and notices. Document rollback by digest and state backup before migrations.
 - [x] Add [developer replay checks](replay.md) and require application-layer inspection, SIGINT shutdown and restart with retained state in both architecture jobs. Verify those jobs for the exact candidate before release.
-- [ ] Release gate (publication disabled pending owner review). Run the checks below, audit Git history and image contents for sensitive data, and review the format matrix and limitations. Require explicit approval before making either repository or package public. Only approved version tags may push to `ghcr.io/leonardomor/bancartero`; verify the published manifest, digest, visibility and a clean pull. No other registry or distribution artifacts.
+- [ ] Release gate (manual dispatch after owner review). Run the checks below, audit Git history and image contents for sensitive data, and review the format matrix and limitations. Require explicit approval before making either repository or package public. Only approved version tags may push to `ghcr.io/leonardomor/bancartero`; verify the published manifest, digest, visibility and a clean pull. No other registry or distribution artifacts.
 
 **Exit:** installation from a clean machine uses only Docker, Compose and private configuration. A failed publication or unavailable platform is reported as such, not marked released.
 
 ## Verification commands
 
-These are planned checks, not a claim that a build or test suite exists yet. Run from the repository root once the corresponding milestone lands.
+Run from the repository root.
 
 ```sh
 uv sync --locked --dev

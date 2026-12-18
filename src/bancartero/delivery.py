@@ -1,13 +1,23 @@
-"""Publish a bounded batch to a private, persistent local directory."""
+"""Deliver queued events to a private directory or signed webhook."""
 
+import fcntl
 import json
 import os
 import re
+import sqlite3
 import stat
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from time import sleep
+from typing import TYPE_CHECKING, Never
 
-from .store import ContinuityError, Store
+if TYPE_CHECKING:
+    from .webhook import Webhook
+
+from .store import PUBLISHED, ContinuityError, Store
 
 _PENDING = "FROM events LEFT JOIN published USING(event_id) WHERE published.event_id IS NULL"
 
@@ -39,7 +49,7 @@ def publish(directory: Path, event_id: str, data: bytes) -> None:
         os.close(parent)
 
 
-def deliver(database: Path, directory: Path, *, status: bool = False) -> dict[str, int]:
+def check_directory(database: Path, directory: Path) -> None:
     directory = directory.absolute()
     if any(p.is_symlink() for p in directory.parents):
         raise PermissionError("unsafe output path")
@@ -50,6 +60,40 @@ def deliver(database: Path, directory: Path, *, status: bool = False) -> dict[st
     out = directory.resolve()
     if out.is_relative_to(state) or state.is_relative_to(out) or out.samefile(state):
         raise ValueError("separate state and output directories required")
+
+
+@contextmanager
+def _publisher(database: Path) -> Iterator[None]:
+    lock = os.open(database.parent, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(lock)
+
+
+def deliver(
+    database: Path,
+    directory: Path | Webhook,
+    *,
+    status: bool = False,
+    keep_payloads: bool = False,
+) -> dict[str, int]:
+    if status:
+        return _batch(database, directory, status=True)
+    with _publisher(database):
+        return _batch(database, directory, keep_payloads=keep_payloads)
+
+
+def _batch(
+    database: Path,
+    directory: Path | Webhook,
+    *,
+    status: bool = False,
+    keep_payloads: bool = False,
+) -> dict[str, int]:
+    if isinstance(directory, Path):
+        check_directory(database, directory)
     with Store(database, existing=True) as store:
         db = store.db
         with db:
@@ -61,19 +105,65 @@ def deliver(database: Path, directory: Path, *, status: bool = False) -> dict[st
                 ).fetchone()
                 source = _PENDING if ledger else "FROM events"
                 return {"pending": db.execute("SELECT count(*) " + source).fetchone()[0]}
+            db.execute(PUBLISHED)
             db.execute(
-                "CREATE TABLE IF NOT EXISTS published (event_id TEXT PRIMARY KEY) STRICT"
+                "CREATE TABLE IF NOT EXISTS retry (event_id TEXT PRIMARY KEY, delay INTEGER NOT NULL) STRICT"
             )
+            db.execute("PRAGMA secure_delete = ON")
             rows = db.execute(
                 "SELECT events.event_id, payload "
                 + _PENDING
                 + " ORDER BY events.rowid LIMIT 100"
             ).fetchall()
+        filtered = 0
         for key, payload in rows:
-            if json.loads(payload)["event_id"] != key:
+            if not re.fullmatch(r"[0-9a-f]{64}", key) or json.loads(payload)["event_id"] != key:
                 raise ValueError("event ID mismatch")
-            publish(directory, key, payload.encode() + b"\n")
+            data = payload.encode() + b"\n"
+            try:
+                if isinstance(directory, Path):
+                    publish(directory, key, data)
+                elif not directory.send(key, data):
+                    filtered += 1
+            except OSError as error:
+                with db:
+                    (delay,) = db.execute(
+                        "INSERT INTO retry VALUES (?,5) ON CONFLICT(event_id) DO UPDATE "
+                        "SET delay=min(delay*2,300) RETURNING delay",
+                        (key,),
+                    ).fetchone()
+                raise Retry(delay) from error
             with db:
+                db.execute("DELETE FROM retry WHERE event_id=?", (key,))
                 db.execute("INSERT INTO published VALUES (?) ON CONFLICT DO NOTHING", (key,))
+                if not keep_payloads:
+                    db.execute("DELETE FROM events WHERE event_id=?", (key,))
         pending = db.execute("SELECT count(*) " + _PENDING).fetchone()[0]
-        return {"published": len(rows), "pending": pending}
+        counts = {"published": len(rows) - filtered, "pending": pending}
+        if filtered:
+            counts["filtered"] = filtered
+        return counts
+
+
+class Retry(OSError):
+    """Last backoff for a pending queue item, including across restarts."""
+
+
+def follow(database: Path, target: Path | Webhook, *, keep_payloads: bool = False) -> Never:
+    with _publisher(database):
+        delay = 5
+        while True:
+            try:
+                counts = _batch(database, target, keep_payloads=keep_payloads)
+            except (OSError, sqlite3.OperationalError) as error:
+                if isinstance(error, Retry):
+                    delay = error.args[0]
+                print(f"bancartero: delivery unavailable; retry in {delay}s", file=sys.stderr)
+                sleep(delay)
+                delay = min(delay * 2, 300)
+                continue
+            delay = 5
+            if counts["published"] or counts.get("filtered"):
+                print(json.dumps(counts), flush=True)
+            if not counts["pending"]:
+                sleep(delay)

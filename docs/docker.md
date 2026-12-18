@@ -1,32 +1,66 @@
 # Docker Compose and rollback
 
-This is a private source preview, not a published image. Use Linux with Docker Engine, Buildx and Compose v2 or later. No host Python installation is needed to run it. Build from a clean, reviewed checkout with no private data:
+Use Linux, Docker Engine and Compose v2 or later. No host Python is needed for Bancartero. From the directory containing [compose.yaml](../compose.yaml):
 
 ```sh
-docker buildx build --check .
-docker buildx build --load -t bancartero:test .
+docker pull ghcr.io/leonardomor/bancartero:0.1.0
 docker compose --profile '*' config --quiet
+docker compose run --rm -T offline banks
+```
+
+Pin `BANCARTERO_IMAGE` to the verified `ghcr.io/leonardomor/bancartero@sha256:…` manifest digest for production. To use a reviewed local build instead:
+
+```sh
+export BANCARTERO_IMAGE=bancartero:test
+docker buildx build --check .
+docker buildx build --load -t "$BANCARTERO_IMAGE" .
 docker compose run --rm -T offline parse < tests/fixtures/bac/purchase.mime
 ```
 
-Expect `Example Market`, `12450.00` CRC and `unverified`. The default service lists banks and exits. It has no network or mounts. There are no published ports. The image defaults to UID:GID `65532:65532`; Compose drops capabilities, disables privilege escalation, uses a read-only root and never pulls implicitly. Do not replace the local tag while a job is running.
+Expect `Example Market`, `12450.00` CRC and `unverified`. The default service lists banks and exits. No inbound ports. Compose drops capabilities, disables privilege escalation, uses a read-only root and never pulls implicitly. The image uses UID:GID `65532:65532`; use a Compose `user` override on both workers if your local file consumer needs another non-root UID. Do not replace an image tag while a job is running.
 
 ## Optional services
 
-Copy only `compose.yaml` into a dedicated private directory outside the checkout and run Compose there. Do not enable mail without separate authorization. An explicit service name activates its profile. Check that no unintended `COMPOSE_PROFILES` or override files are set.
+Copy `compose.yaml` to a private directory outside the checkout. Prepare [config.toml](../config.example.toml), `gmail` and persistent `state/` beside it using the [configuration reference](configuration.md). Mounts fail if sources are missing. An explicit service name activates its profile. Never start all profiles together. Run only one watcher and **one destination** per database.
 
-- `watch` (profile `mail`): follow the [watcher setup](watch.md). Use `config.toml`, `gmail` and `state/` beside the Compose file, with the container paths in `config.example.toml`, including `/state/events.sqlite`. The two files are mounted read-only; missing sources are not created. The credential must belong to the mapped runtime UID with mode 0400 or 0600. Keep configuration readable only by that UID. Only this service needs network access. After approval, `docker compose up -d watch` starts one watcher. The first successful connection establishes the new-mail baseline. Stop with `docker compose stop watch`; SIGINT allows cleanup (exit 130 is expected for an interrupted watch). Investigate failures before restarting; there is no automatic restart on invalid state.
-- `deliver` (profile `files`): prepare a separate `out/`. Both directories must be persistent, mode 0700 and owned by the mapped UID. Only `state/` and `out/` are mounted. Run `docker compose run --rm -T deliver deliver --database /state/events.sqlite --out /out --status` to inspect backlog. `docker compose run --rm -T deliver` publishes one batch, including older unpublished events. Schedule separately without overlap. See [delivery and retention](delivery.md). Never point a consumer at `state/`.
+```sh
+# Only after mailbox approval: initialize at the current end, or resume existing state.
+docker compose run --rm -T watch watch --config /config.toml --once
+docker compose up -d watch
+# Choose one:
+docker compose up -d deliver  # files, requires a separate persistent out/ directory
+# docker compose up -d webhook  # requires webhook.toml and webhook secret file
+docker compose ps -a
+```
+
+- `watch` (profile `mail`) mounts only state and read-only Gmail configuration and credential. See [safety and recovery](watch.md).
+- `deliver` (profile `files`) mounts only `state/` and `out/`, without networking. Give consumers access only to `out/`. A consumer should rescan on startup and periodically even with file notifications. Example: [Hermes](../examples/hermes/README.md).
+- `webhook` (profile `webhook`) mounts only state and read-only webhook configuration and key. See [signed POST](webhooks.md). It needs outbound networking.
+
+Both publishers use `--follow`. **Upgrade change:** `docker compose run --rm -T deliver` now follows; for a single batch use `docker compose run --rm -T deliver deliver --database /state/events.sqlite --out /out` (append `--status` for counts only). SQLite drops newly finalized payloads unless `--keep-payloads` is set. Review [the handoff contract](delivery.md) before switching. Stop with `docker compose stop watch deliver` (or `watch webhook`); SIGINT exit 130 is expected. Check `ps -a` and investigate failures before restarting. The base project does not automatically restart after a host reboot.
+
+## Optional host command
+
+Pulling the image does not install host files. To opt in on a Docker-enabled Linux host:
+
+```sh
+sudo install -m 0755 scripts/bancartero /usr/local/bin/bancartero
+bancartero banks
+bancartero schema --watch
+bancartero parse < tests/fixtures/bac/purchase.mime
+```
+
+Offline commands use Docker directly with no mounts or network. `watch` and `deliver` forward container arguments via Compose. `status` counts pending file deliveries. For those commands set `BANCARTERO_COMPOSE` to the absolute path of a trusted Compose file or run from that project directory. The wrapper does not elevate privileges. Run only as an authorized Docker user. Do not run a second watcher alongside a service.
 
 ## Upgrade and recovery
 
 Stop scheduling delivery, let the active batch finish, stop the watcher and pause consumers. Confirm no process is using the volumes. Record the exact image ID, configuration version and consumer checkpoint. Before a migration, back up the **entire** state directory including any SQLite sidecars, output and consumer state together. Preserve modes and owners, encrypt backups, and verify a restore into separate private directories. Keep the previous image available locally. Do not migrate the only copy.
 
-To roll back, stop all writers again. Preserve the failed state separately. Use the earlier compatible image and configuration; restore a matched backup if the schema changed. For a future approved registry release, explicitly pull the previous verified `ghcr.io/leonardomor/bancartero@sha256:…` digest and set `BANCARTERO_IMAGE` to that full reference. For a local build, tag the saved image ID with a distinct local tag and set the variable to that tag. Run the offline fixture first. Reconcile missing mail, file deliveries and downstream effects before resuming; a restored checkpoint can replay notices. Never reset continuity to silence an error.
+To roll back, stop all writers again. Preserve the failed state separately. Use the earlier compatible image and configuration; restore a matched backup if the schema changed. For a registry release, explicitly pull the previous verified `ghcr.io/leonardomor/bancartero@sha256:…` digest and set `BANCARTERO_IMAGE` to that full reference. For a local build, tag the saved image ID with a distinct local tag and set the variable to that tag. Run the offline fixture first. Reconcile missing mail, file deliveries and downstream effects before resuming; a restored checkpoint can replay notices. Never reset continuity to silence an error.
 
 ## Release gate
 
-CI builds the same checkout separately for Linux AMD64 and ARM64 (emulated via QEMU on disposable runners). It checks the image architecture, runtime UID, Compose restrictions, bank registry, both schemas, fixture output and license files. A failed or skipped architecture blocks release. The reusable image workflow has read-only permissions, no registry login and a disabled publication job. Pushing a tag publishes nothing.
+CI builds the same checkout separately for Linux AMD64 and ARM64 (emulated via QEMU on disposable runners). It checks the image architecture, runtime UID, Compose restrictions, bank registry, both schemas, fixture output and license files. A failed or skipped architecture blocks release. CI is read-only. A tag alone publishes nothing. For this release only, after green master CI and approval, sign the annotated tag `v0.1.0` at that commit using a registered owner SSH signing key and manually dispatch `release.yml` from master with `revision` equal to the full SHA. The publish job alone receives package write access. Check both clean pull jobs and verify anonymous access separately; package visibility is independent of source visibility.
 
 Run the same gate from the checkout against a local build (use `arm64` on ARM):
 

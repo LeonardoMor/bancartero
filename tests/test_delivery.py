@@ -166,3 +166,122 @@ def test_existing_destination(paths: tuple[Path, Path]) -> None:
     assert deliver(db, out)["published"] == 1
     assert file.stat().st_ino == original
     assert list(out.iterdir()) == [file]
+
+
+@pytest.mark.parametrize("keep", [False, True])
+def test_acknowledgment(paths: tuple[Path, Path], keep: bool) -> None:
+    db, out = paths
+    result = cli(db, out, *(["--keep-payloads"] if keep else []))
+    assert result.returncode == 0
+    [target] = out.iterdir()
+    with Store(db) as store:
+        assert store.start("synthetic", 1, 1) == 1
+        assert store.db.execute("SELECT event_id FROM published").fetchall() == [(target.stem,)]
+        store.commit(1, 2, "notice", [json.loads(target.read_bytes())])
+        assert store.db.execute("SELECT count(*) FROM events").fetchone() == (int(keep),)
+    target.unlink()
+    assert json.loads(cli(db, out).stdout)["published"] == 0
+
+
+def test_follow_retry(paths: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    from bancartero import delivery
+
+    db, out = paths
+    calls: list[int] = []
+    publish = delivery.publish
+
+    def sleep(delay: int) -> None:
+        calls.append(delay)
+        if len(calls) == 3:
+            raise KeyboardInterrupt
+        if len(calls) == 2:
+            monkeypatch.setattr(delivery, "publish", publish)
+
+    def fail(directory: Path, event_id: str, data: bytes) -> None:
+        raise OSError("unavailable")
+
+    monkeypatch.setattr(delivery, "publish", fail)
+    monkeypatch.setattr(delivery, "sleep", sleep)
+    with pytest.raises(KeyboardInterrupt):
+        delivery.follow(db, out)
+    assert calls == [5, 10, 5]
+    assert delivery.deliver(db, out, status=True) == {"pending": 0}
+    assert len(list(out.iterdir())) == 1
+
+
+def test_webhook_cli(paths: tuple[Path, Path]) -> None:
+    db, out = paths
+    assert cli(db, out, "--webhook", "unused").returncode == 2
+    assert cli(db, out, "--status", "--follow").returncode == 2
+    assert "--webhook" in cli(db, out, "--help").stdout
+
+
+def test_retry_survives_restart(
+    paths: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bancartero import delivery
+
+    db, out = paths
+    waits: list[int] = []
+
+    def interrupted(delay: int) -> None:
+        waits.append(delay)
+        raise KeyboardInterrupt
+
+    def fail(directory: Path, event_id: str, data: bytes) -> None:
+        raise OSError("unavailable")
+
+    with monkeypatch.context() as m:
+        m.setattr(delivery, "sleep", interrupted)
+        m.setattr(delivery, "publish", fail)
+        for _ in range(2):
+            with pytest.raises(KeyboardInterrupt):
+                delivery.follow(db, out)
+    assert waits == [5, 10]
+    assert delivery.deliver(db, out)["published"] == 1
+    with Store(db) as store:
+        assert store.db.execute("SELECT count(*) FROM retry").fetchone() == (0,)
+
+
+def test_ack_rollback(paths: tuple[Path, Path]) -> None:
+    db, out = paths
+    with Store(db) as store, store.db:
+        store.db.execute("""CREATE TRIGGER crash BEFORE DELETE ON events
+                        BEGIN SELECT RAISE(ABORT, 'crash'); END""")
+    assert cli(db, out).returncode == 1
+    [file] = out.iterdir()
+    with Store(db) as store, store.db:
+        assert not store.db.execute("SELECT 1 FROM published").fetchone()
+        assert store.db.execute("SELECT event_id FROM events").fetchall() == [(file.stem,)]
+        store.db.execute("DROP TRIGGER crash")
+    assert json.loads(cli(db, out).stdout) == {"published": 1, "pending": 0}
+    assert list(out.iterdir()) == [file]
+
+
+def test_preview_queue(paths: tuple[Path, Path]) -> None:
+    db, out = paths
+    with Store(db) as store, store.db:
+        store.db.execute("DROP TABLE published")  # Preview before the first file export.
+    assert json.loads(cli(db, out, "--status").stdout) == {"pending": 1}
+    assert json.loads(cli(db, out).stdout) == {"published": 1, "pending": 0}
+    with Store(db) as store:
+        assert store.start("synthetic", 1, 5) == 1
+
+
+def test_follow_excludes_other_workers_during_sleep(
+    paths: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bancartero import delivery
+
+    db, out = paths
+
+    def sleep(delay: int) -> None:
+        assert delivery.deliver(db, out, status=True) == {"pending": 0}
+        with pytest.raises(BlockingIOError):
+            delivery.deliver(db, out)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(delivery, "sleep", sleep)
+    with pytest.raises(KeyboardInterrupt):
+        delivery.follow(db, out)
+    assert delivery.deliver(db, out)["published"] == 0

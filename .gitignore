@@ -3,6 +3,8 @@
 .env.*
 /config.toml
 /gmail
+/webhook.toml
+/webhook
 /state/
 /out/
 /secrets/
