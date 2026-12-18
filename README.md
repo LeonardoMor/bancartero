@@ -2,9 +2,16 @@
 
 Turn Costa Rican bank notification emails into structured transaction events, without giving an automation tool your mailbox or bank login.
 
-**Private preview.** Bancartero (*banco* + *cartero*) reads one email from standard input. It recognizes [selected notices](docs/formats.md) from BAC Credomatic, Banco Nacional, Banco de Costa Rica, Banco Popular, Davivienda, MultiMoney, Promerica and Wink. The offline parser does not connect to a mailbox or authenticate senders. The opt-in [Gmail watcher](docs/watch.md) checkpoints new mail locally. The separate [file publisher](docs/delivery.md) hands those events to any local consumer. No mode makes bookings or requires an AI model. No image is published. The [implementation plan](docs/implementation-plan.md) covers monitoring, delivery and release.
+Bancartero (*banco* + *cartero*) reads one email from standard input. It recognizes [selected notices](docs/formats.md) from BAC Credomatic, Banco Nacional, Banco de Costa Rica, Banco Popular, Davivienda, MultiMoney, Promerica and Wink. The offline parser does not connect to a mailbox or authenticate senders. The opt-in [Gmail watcher](docs/watch.md) checkpoints new mail locally. A separate [delivery worker](docs/delivery.md) hands off durable files or [signed webhooks](docs/webhooks.md), then drops acknowledged payloads by default. No mode makes bookings or requires an AI model.
 
-See [Docker Compose and rollback](docs/docker.md) for an offline start, opt-in services and release checks.
+## Run with Docker
+
+```sh
+docker pull ghcr.io/leonardomor/bancartero:0.1.0
+docker compose run --rm -T offline banks
+```
+
+Use the [Compose file](compose.yaml) and [setup guide](docs/docker.md). No ports are exposed; mail and delivery are opt-in. See [all settings and CLI options](docs/configuration.md), the [Hermes consumer](examples/hermes/README.md) and its reusable [skill](skills/bancartero/SKILL.md).
 
 ## Try a synthetic notice
 

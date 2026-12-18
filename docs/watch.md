@@ -1,6 +1,6 @@
-# Read-only Gmail watcher — private preview
+# Read-only Gmail watcher
 
-`parse`, `schema` and `banks` remain offline. Only `watch` opens an IMAP connection. It does not send email, contact banks, forward events or write to a budget. There is no inbound listener. Gmail compatibility needs a separately authorized live smoke test before deployment.
+`parse`, `schema` and `banks` remain offline. Only `watch` opens an IMAP connection. It does not send email, contact banks, forward events or write to a budget. There is no inbound listener. Authorize the mailbox separately from image installation.
 
 ## Setup
 
@@ -26,7 +26,7 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 
 ## Safety and recovery
 
-Use only a mailbox whose receiving service and all writers you trust. Receiver-added authentication evidence is not independent cryptographic verification. In particular, a party able to import arbitrary messages into the mailbox may forge an entire delivery trace. Sender authentication is not proof of an authorized transaction, ownership, amount, settlement or parser accuracy. Do not automate bookings from this preview.
+Use only a mailbox whose receiving service and all writers you trust. Receiver-added authentication evidence is not independent cryptographic verification. In particular, a party able to import arbitrary messages into the mailbox may forge an entire delivery trace. Sender authentication is not proof of an authorized transaction, ownership, amount, settlement or parser accuracy. Do not book based on sender trust alone.
 
 Exact sender addresses select templates. A domain match alone only labels an unverified `unknown_sender` hold. The watcher skips the body even if the domain passed authentication. No suffix or subdomain matching is used. Marketing mail can also produce holds.
 
@@ -38,4 +38,4 @@ Gmail’s SPF explanation must match `smtp.mailfrom` whether the address is quot
 
 SQLite `checkpoint` holds a source fingerprint, UIDVALIDITY and last scanned UID. `events(event_id, payload)` holds one normalized JSON record per message row. A transaction advances the checkpoint and inserts the rows together. The watcher never overwrites an existing ID. Updating a parser does not reprocess old rows. Login and mailbox rejection stop the process; interrupted connections retry with capped backoff. A persistent malformed response can stall scanning; investigate repeated reconnects rather than skipping data.
 
-If SQLite sidecars survive without their database, the checkpoint is incomplete, or the source or UIDVALIDITY changes, stop and preserve the original state. Check the account and mailbox, compare a bounded dry run against trusted records, then reconcile missing items manually before starting a deliberately new baseline in a separate directory. Never delete state as an automatic recovery step. The watcher never expires events. Run [file delivery](delivery.md) separately; monitor disk space.
+If SQLite sidecars survive without their database, the checkpoint is incomplete, or the source or UIDVALIDITY changes, stop and preserve the original state. Check the account and mailbox, compare a bounded dry run against trusted records, then reconcile missing items manually before starting a deliberately new baseline in a separate directory. Never delete state as an automatic recovery step. The watcher never expires pending events. Run [delivery](delivery.md) separately to drain the queue; it deletes newly acknowledged payloads by default.

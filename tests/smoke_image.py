@@ -136,6 +136,11 @@ def lifecycle(run: list[str], image: str) -> None:
             assert published.name == f"{event['event_id']}.json"
             assert published.lstat().st_mode == 0o100600
             assert json.loads(published.read_bytes()) == event
+            with closing(sqlite3.connect(state / "events.sqlite")) as db:
+                assert not db.execute("SELECT 1 FROM events").fetchone()
+                assert db.execute("SELECT event_id FROM published").fetchall() == [
+                    (published.stem,)
+                ]
 
 
 def check(image: str, arch: str) -> None:
@@ -143,7 +148,7 @@ def check(image: str, arch: str) -> None:
         output("docker", "compose", "--profile", "*", "config", "--format", "json")
     )
     services = config["services"]
-    assert set(services) == {"offline", "watch", "deliver"}
+    assert set(services) == {"offline", "watch", "deliver", "webhook"}
     assert not services["offline"].get("profiles")
     assert services["deliver"]["profiles"] == ["files"]
     for name, service in services.items():
@@ -160,9 +165,17 @@ def check(image: str, arch: str) -> None:
                 mounts["/config.toml"]["read_only"]
                 and mounts["/run/secrets/gmail"]["read_only"]
             )
+        elif name == "webhook":
+            assert service["profiles"] == ["webhook"]
+            assert set(mounts) == {"/webhook.toml", "/run/secrets/webhook", "/state"}
+            assert all(
+                mounts[p]["read_only"] for p in ("/webhook.toml", "/run/secrets/webhook")
+            )
         else:
             assert service["network_mode"] == "none"
             assert set(mounts) == ({"/state", "/out"} if name == "deliver" else set())
+        if name in {"deliver", "webhook"}:
+            assert "--follow" in service["command"] and service["stop_signal"] == "SIGINT"
     [metadata] = json.loads(output("docker", "image", "inspect", image))
     assert metadata["Architecture"] == arch and metadata["Os"] == "linux"
     assert metadata["Config"]["User"] == "65532:65532"

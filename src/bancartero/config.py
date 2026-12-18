@@ -22,20 +22,35 @@ class Settings:
         return sha256(f"gmail\0{self.username}\0{self.mailbox}".encode()).hexdigest()
 
     def password(self) -> str:
-        # Inspect the opened file, not a path that can change between stat and read.
-        fd = os.open(self.password_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as stream:
-            info = os.fstat(fd)
-            if (
-                not stat.S_ISREG(info.st_mode)
-                or info.st_uid != os.geteuid()
-                or stat.S_IMODE(info.st_mode) not in (0o400, 0o600)
-            ):
-                raise ValueError("unsafe secret")
-            value = stream.read(4097).removesuffix(b"\n")
-        if not re.fullmatch(rb"[!-~]{1,4095}", value):
-            raise ValueError("invalid secret")
-        return value.decode("ascii")
+        return read_secret(self.password_file)
+
+
+def read_secret(path: Path) -> str:
+    # Inspect the opened file, not a path that can change between stat and read.
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) not in (0o400, 0o600)
+        ):
+            raise ValueError("unsafe secret")
+        value = stream.read(4097).removesuffix(b"\n")
+    if not re.fullmatch(rb"[!-~]{1,4095}", value):
+        raise ValueError("invalid secret")
+    return value.decode("ascii")
+
+
+def check_input(path: Path, database: Path) -> None:
+    source = path.resolve()
+    for suffix in ("", "-journal", "-wal", "-shm"):
+        target = database.with_name(database.name + suffix).resolve()
+        try:
+            if target == source or target.samefile(source):
+                raise ValueError("invalid configuration")
+        except FileNotFoundError:
+            continue
 
 
 def load(path: Path) -> Settings:
@@ -62,13 +77,6 @@ def load(path: Path) -> Settings:
     ):
         raise ValueError("invalid configuration")
     db = Path(database)
-    inputs = (path.resolve(), Path(password).resolve())
-    for suffix in ("", "-journal", "-wal", "-shm"):
-        target = db.with_name(db.name + suffix).resolve()
-        for source in inputs:
-            try:
-                if target == source or target.samefile(source):
-                    raise ValueError("invalid configuration")
-            except FileNotFoundError:
-                continue
+    check_input(path, db)
+    check_input(Path(password), db)
     return Settings(username, Path(password), db, mailbox, interval)
