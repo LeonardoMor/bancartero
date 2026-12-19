@@ -4,6 +4,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from bancartero.__main__ import parse
+from bancartero.events import Event
 from bancartero.schema import schema
 
 NOTICE = """Comprobante Pago de Servicios
@@ -16,7 +17,7 @@ Forma de pago: *****0012 Monto: 1,500.00 CRC
 Por favor verifique su transacción en el histórico transaccional de nuestra Banca en Línea. Muchas Gracias. Este mensaje es generado por un sistema automático, agradecemos no responder a su dirección. Si necesita ayuda por favor dirija su consulta a Servicio al Cliente. Nota Importante: Para recibir un comprobante con validez legal solicítelo en cualquiera de nuestras sucursales. Descarga nuestras apps 2026 © BAC International Bank. Todos los derechos reservados."""
 
 
-def event(text: str) -> dict[str, str | int]:
+def event(text: str) -> Event:
     msg = EmailMessage()
     msg["From"] = "comprobante@baccredomatic.com"
     msg["Subject"] = "Notificación de pago"

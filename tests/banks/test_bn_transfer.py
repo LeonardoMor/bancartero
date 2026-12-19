@@ -4,6 +4,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from bancartero.__main__ import parse
+from bancartero.events import Event
 from bancartero.schema import schema
 
 DIGITAL = "bncontactodigital@bncr.fi.cr"
@@ -32,7 +33,7 @@ DTR = "Transferencia SINPE DTR procesada satisfactoriamente"
 
 def event(
     body: str = BODY, subject: str = DATED, sender: str = DIGITAL, html: str | None = None
-) -> dict[str, str | int]:
+) -> Event:
     msg = EmailMessage()
     msg["From"] = sender
     msg["Subject"] = subject
@@ -68,6 +69,9 @@ def test_credit(text: str, subject: str, sender: str) -> None:
         "amount_raw": "12500.50",
         "local_time": "2025-07-30T14:04:39",
         "account_last4": "1234",
+        "source": {"name": "PERSONA PRUEBA"},
+        "destination": {"account_last4": "1234"},
+        "concept": "Prueba 2",
         "reference": "00001234",
     }
 

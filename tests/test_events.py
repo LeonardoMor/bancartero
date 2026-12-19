@@ -80,6 +80,14 @@ def test_popular_mobile_requires_crc() -> None:
     assert not validator.is_valid({**event, "currency": "USD"})
 
 
+@pytest.mark.parametrize("value", ["0" * 13, "X" * 201])
+def test_transfer_text_output_limits(value: str) -> None:
+    # Exercise the output boundary directly, not a new bank layout.
+    row = {"status": "parsed", "_source_name": value, "_concept": value}
+    (event,) = emit(b"msg", [[row]], bank=popular.BANK, template=popular.mobile.TEMPLATE)
+    assert "source" not in event and "concept" not in event
+
+
 def test_envelope_and_contract() -> None:
     raw = Path("tests/fixtures/bac/purchase.mime").read_bytes()
     (event,) = events(raw, [[ROW]])
@@ -156,4 +164,4 @@ def test_all_rows_once_distinct_and_replayable() -> None:
     result = events(b"msg", [rows, rows])
     assert result == events(b"msg", [rows])
     assert [r["status"] for r in result] == ["ignored", "parsed", "parsed"]
-    assert len({r["event_id"] for r in result}) == 3
+    assert len({str(r["event_id"]) for r in result}) == 3

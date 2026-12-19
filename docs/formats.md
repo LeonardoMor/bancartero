@@ -35,13 +35,26 @@ Coverage is based on synthetic MIME, not an audit of a customer's mailbox. `bac.
 - Keep declines out of spending. A refund, reversal, ambiguous layout or unsupported transaction type is not an ordinary purchase.
 - Output each row, not just the first purchase. Compare decoded MIME alternatives rather than booking both versions. Conflicting readings require review.
 
+## Transfer details
+
+Since 0.1.1, parsed transfers can include `source`, `destination` and `concept`.
+These are optional so older v1 events remain valid. A `holder` is an explicit
+`Titular`; `name` is a named sender or recipient, not a claim of ownership.
+Greetings are not account labels. A party’s `account_last4` is a string.
+The top-level `account_last4` still describes the credited destination or
+debited source; `counterparty_account_last4` is the other suffix when present.
+Phone numbers are not account numbers. The parser omits free-text details
+longer than 200 characters or containing 13 or more digits. Treat all other text as sensitive,
+untrusted data. Do not log payloads. Update strict consumers with `schema --watch`
+before upgrading the publisher. Existing events are not recomputed.
+
 ## BAC Credomatic — transfers
 
 `bac.sinpe.v1` recognizes specific SINPE credit and debit notices. It extends the [Movo SINPE template](https://github.com/jbrown230/Movo/blob/4352efcd7063722c6ae268f5d2318bd62d28ec61/web/src/domain/emailParser/templates/bacSinpe.js). Require explicit debit or credit wording, a reference, an identified account, a positive amount, currency and the source date and time. Preserve the source precision in Costa Rica time. The amount field controls the currency, not a payment description. An explicit supported rejection is `ignored`. This is not a generic SINPE Móvil parser.
 
 `bac.local.v1` recognizes a local electronic transfer to a masked destination account. Its `credit` describes **that destination**, not necessarily the person who received a copy of the email. No debit account is inferred. The local timestamp has no assumed offset. An email about future SINPE application from the same sender is not a local credit and goes to review.
 
-Both templates output `kind: transfer`. Only account suffixes are emitted. Do not infer income, spending or a transfer between owned accounts from names, a four-digit suffix or receipt of an email. Consumers need independent account mapping and must reconcile duplicate notices. The parser checks for common contradictory or future wording in free text, not every possible phrasing. A parsed notice is not proof of settlement. Names, free-text concepts and complete IBANs are not output. The bank reference is sensitive. Tests use fictional reconstructions; selected layouts were also checked privately against authorized notices.
+Both templates output `kind: transfer`. SINPE includes the reported suffixes and concept where present. Local credits include the sender name, destination suffix and concept. Do not infer income, spending or a transfer between owned accounts from names, a four-digit suffix or receipt of an email. Consumers need independent account mapping and must reconcile duplicate notices. The parser checks for common contradictory or future wording in free text, not every possible phrasing. A parsed notice is not proof of settlement. Complete IBANs are not output. The bank reference is sensitive. Tests use fictional reconstructions; selected layouts were also checked privately against authorized notices.
 
 ## Promerica — CRC card purchase and mobile login
 
@@ -70,7 +83,7 @@ voucher does not generate a card charge. Transfers are handled separately.
 
 ## Banco Nacional — electronic transfers
 
-`bn.transfer.v1` reports an incoming credit only for explicit transfers **to your account**. The static BNCR receipt uses `bncontacto@bncr.fi.cr`; dated receipts use `bncontactodigital@bncr.fi.cr`. The subject time must match the body to the second (legacy 12-hour subjects use month/day, not day/month). Output includes the destination suffix, reference, local time and an explicit colón amount, not names, account numbers or memo. Only CRC was confirmed for these incoming transfers. Free-text contradiction checks are heuristic. The notice does not establish settlement or mailbox ownership.
+`bn.transfer.v1` reports an incoming credit only for explicit transfers **to your account**. The static BNCR receipt uses `bncontacto@bncr.fi.cr`; dated receipts use `bncontactodigital@bncr.fi.cr`. The subject time must match the body to the second (legacy 12-hour subjects use month/day, not day/month). Output includes the sender name, destination suffix, concept, reference, local time and an explicit colón amount. Only CRC was confirmed for these incoming transfers. Free-text contradiction checks are heuristic. The notice does not establish settlement or mailbox ownership.
 
 `bn.dtr.v1` recognizes processed SINPE DTR confirmations but emits only `needs_review` / `unclear_direction`: a destination alone does not establish which side to book. Do not count it as another transaction.
 
@@ -79,7 +92,7 @@ voucher does not generate a card charge. Transfers are handled separately.
 Original templates for `multimoneycr@multimoney.com`. Preserve local seconds, not the email delivery time. Amounts follow the shared monetary rules above. Do not use the name, narrative or a bank reference as proof of account ownership.
 
 - `multimoney.card.v1`: two CRC Visa purchase layouts (`Compraste con tu multimoney VISA`, `Tu compra fue realizada`). The purchase and total must agree; the installment and due date are not the purchase. These layouts supply neither a card suffix nor a transaction reference. Route separately for account confirmation. Reversals, cancellations, unsupported currencies and conflicting totals are not purchases.
-- `multimoney.transfer.v1`: `¡Transferencia Exitosa!` and `Transacción realizada` require CRC/¢ or USD/$, local date and time and a 25-digit reference. Explicit receipts of funds are credits. In the two-account `Notificación de transferencia` layout, a `Concepto` equal to or containing `INVERSIÓN VISTA SMART` identifies a deposit into MultiMoney. Both account currencies must agree with the amount; retain only the destination suffix. Other two-account notifications without a stated direction stay in review. Only the explicit real-time debit layout identifies an outgoing transfer; retain the debited account suffix. Mixed currencies and older undated receipts require review.
+- `multimoney.transfer.v1`: `¡Transferencia Exitosa!` and `Transacción realizada` require CRC/¢ or USD/$, local date and time and a 25-digit reference. Explicit receipts of funds are credits. In the two-account `Notificación de transferencia` layout, a `Concepto` equal to or containing `INVERSIÓN VISTA SMART` identifies a deposit into MultiMoney. Both account currencies must agree with the amount. Two-account credits include both holders, both suffixes and the concept. Other two-account notifications without a stated direction stay in review. Only the explicit real-time debit layout identifies an outgoing transfer; retain the source suffix and concept, not a guessed destination. Mixed currencies and older undated receipts require review.
 
 ## Davivienda
 
@@ -106,7 +119,7 @@ The starting point was [Movo’s fictional examples](https://github.com/jbrown23
 
 - `popular.card.v1`: selected Visa credit alerts in CRC or USD. Preserve local minutes and the merchant descriptor including location. Sender/subject combinations, card wording and support footers are restricted. Older notices and debit card alerts outside those layouts require review.
 - `popular.account.v1`: explicit account credits and debits with a masked suffix, local minutes and a 25-digit numeric reference. CRC debits also accept `FT` followed by five digits and five uppercase ASCII letters. Other references require review. Selected card and account alerts were privately checked.
-- `popular.sinpe.v1`: applied incoming credit to the masked destination. `popular.mobile.v1`: applied outgoing CRC mobile debit with matching summary and detail and zero commission. There is no account suffix on the mobile debit; do not route by phone. Both SINPE layouts are fixture-tested. Generic DTR and attachment-only notices remain unparsed: an account alert may describe the same funds. Reconcile before booking.
+- `popular.sinpe.v1`: applied incoming credit to the masked destination. `popular.mobile.v1`: applied outgoing CRC mobile debit with matching summary and detail and zero commission. There is no account suffix on the mobile debit; do not route by phone. Both SINPE layouts preserve the origin and destination names and description (`concept`), including bank truncation or underscores. The incoming layout also supplies both account suffixes. These layouts are fixture-tested. Generic DTR and attachment-only notices remain unparsed: an account alert may describe the same funds. Reconcile before booking.
 
 ### Wink (fictional examples only)
 

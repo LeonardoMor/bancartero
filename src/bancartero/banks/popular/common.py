@@ -62,6 +62,14 @@ def fields(line: str, pattern: re.Pattern[str], fmt: str) -> list[dict[str, str]
         )
     elif "account" in pattern.groupindex:
         row["account_last4"] = m["account"]
+    if "origin" in pattern.groupindex:
+        row.update(
+            _source_name=m["origin"],
+            _destination_name=m["destination"],
+            _concept=m["description"],
+        )
+        if "counterparty" in pattern.groupindex:
+            row["counterparty_account_last4"] = m["counterparty"]
     if "action" in pattern.groupindex:
         row["direction"] = "credit" if m["action"] == "acredito a" else "debit"
     return [row]

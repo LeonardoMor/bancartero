@@ -14,7 +14,7 @@ _RECEIVED = re.compile(
     rf"Fecha: (?P<time>{DATE} [0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}) "
     r"Estado de la Transacción: Aplicada Canal Origen: PIN Entrante Cuenta Fondos Nacional "
     r"Servicio SINPE: Pagos Inmediatos Nombre Origen: (?P<origin>[^:@]{1,100}) "
-    r"Identificación Origen: [0-9-]{9,20} Iban Origen: CR[0-9]{2}\*{14}[0-9]{4} "
+    r"Identificación Origen: [0-9-]{9,20} Iban Origen: CR[0-9]{2}\*{14}(?P<counterparty>[0-9]{4}) "
     r"Nombre Destino: (?P<destination>[^:@]{1,100}) Identificación Destino: [0-9-]{9,20} "
     r"Iban Destino: CR[0-9]{2}\*{14}(?P<account>[0-9]{4}) "
     rf"Monto Enviado: (?P<amount>{NUMBER}) Moneda: (?P<currency>CRC|USD) "
@@ -34,7 +34,7 @@ TEMPLATE = Template(
     parse=parse,
     kind="transfer",
     direction="credit",
-    shape="local_transfer",
+    shape="named_accounts",
     subject="Comprobante transacción SINPE",
     senders=NOTICES,
 )

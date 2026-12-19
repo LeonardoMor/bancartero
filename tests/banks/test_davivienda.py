@@ -6,6 +6,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from bancartero.__main__ import parse
+from bancartero.events import Event
 from bancartero.schema import schema
 
 DEBIT = (
@@ -73,7 +74,7 @@ def event(
     *,
     html: str | None = None,
     sender: str = "bancavirtual@davivienda.cr",
-) -> dict[str, str | int]:
+) -> Event:
     msg = EmailMessage()
     msg["From"] = sender
     msg["Subject"] = case[0]

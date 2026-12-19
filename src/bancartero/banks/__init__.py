@@ -19,6 +19,8 @@ class Template:
         "local_receipt",
         "offset_transfer",
         "local_transfer",
+        "named_credit",
+        "named_accounts",
         "local_service",
         "local_payment",
         "local_cash",

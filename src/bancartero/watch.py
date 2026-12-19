@@ -12,6 +12,7 @@ from typing import Protocol
 
 from .banks import discover
 from .config import Settings
+from .events import Event
 from .imap import _HEADER_LIMIT, connect
 from .mail import MAX_BYTES
 from .parser import parse
@@ -32,7 +33,7 @@ class Mailbox(Protocol):
     def wait(self, seconds: int, /) -> None: ...
 
 
-def hold(bank: str, reason: str) -> list[dict[str, str | int]]:
+def hold(bank: str, reason: str) -> list[Event]:
     template = next((b.review_id for b in discover() if b.name == bank), "mail.review.v1")
     return [
         {
@@ -61,7 +62,7 @@ def _notice_rewrite(bank: str, full: bytes, peek: bytes) -> str | None:
     return None
 
 
-def read(session: Mailbox, uid: int) -> tuple[str, list[dict[str, str | int]]]:
+def read(session: Mailbox, uid: int) -> tuple[str, list[Event]]:
     header, size, gmid = session.headers(uid)
     key = sha256(f"gmail:{gmid}".encode()).hexdigest()
     if not header:

@@ -5,11 +5,11 @@ from email.parser import BytesHeaderParser
 from email.utils import getaddresses
 
 from .banks import routes
-from .events import events
+from .events import Event, events
 from .mail import bodies
 
 
-def parse(raw: bytes) -> list[dict[str, str | int]]:
+def parse(raw: bytes) -> list[Event]:
     texts = bodies(raw)
     headers = BytesHeaderParser().parsebytes(raw)
     senders = getaddresses(headers.get_all("From", []))

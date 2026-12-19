@@ -3,6 +3,7 @@ from email.message import EmailMessage
 import pytest
 from jsonschema import Draft202012Validator
 
+from bancartero.events import Event
 from bancartero.parser import parse
 from bancartero.schema import schema
 
@@ -54,7 +55,7 @@ OLD = (
 )
 
 
-def event(text: str, subject: str = TITLE, alt: str | None = None) -> dict[str, str | int]:
+def event(text: str, subject: str = TITLE, alt: str | None = None) -> Event:
     msg = EmailMessage()
     msg["From"] = "MultiMoney <multimoneycr@multimoney.com>"
     msg["Subject"] = subject
@@ -82,7 +83,16 @@ def test_transfer(text: str, direction: str, suffix: str, usd: bool) -> None:
     assert row["local_time"] == "2026-02-16T13:05:00" and row["reference"] == REF
     assert row["amount"] == "1250.50" and row["currency"] == ("USD" if usd else "CRC")
     assert row["amount_raw"] == "1,250.50"
-    assert "Ejemplo" not in str(row) and "CR0000" not in str(row)
+    assert "CR0000" not in str(row) and "CR****" not in str(row)
+    if direction == "debit":
+        assert row["source"] == {"account_last4": suffix}
+        assert "destination" not in row
+        assert row["concept"] == "Débito aplicado por otra entidad financiera"
+    else:
+        assert row["concept"] == "Ejemplo"
+        assert row["counterparty_account_last4"] == "0001"
+        assert row["source"] == {"holder": "Ejemplo Uno", "account_last4": "0001"}
+        assert row["destination"] == {"holder": "Ana Ejemplo", "account_last4": "0002"}
 
 
 @pytest.mark.parametrize(
@@ -99,7 +109,10 @@ def test_smart_deposit(concept: str, currency: str) -> None:
     assert row["status"] == "parsed" and row["direction"] == "credit"
     assert row["account_last4"] == "0002" and row["currency"] == currency
     assert row["amount"] == "1250.50" and row["reference"] == REF
-    assert concept not in str(row)
+    assert row["concept"] == concept
+    assert row["counterparty_account_last4"] == "0001"
+    assert row["source"] == {"holder": "Ejemplo Uno", "account_last4": "0001"}
+    assert row["destination"] == {"holder": "Ana Ejemplo", "account_last4": "0002"}
 
 
 @pytest.mark.parametrize(

@@ -45,6 +45,8 @@ def test_transfer(direction: str) -> None:
         "amount_raw": "10,000.00",
         "currency": "CRC",
         "account_last4": "0000",
+        ("destination" if direction == "credit" else "source"): {"account_last4": "0000"},
+        "concept": "prueba SINPE.",
         "reference": "0000000000000000000000001",
         "occurred_at": "2026-01-15T14:31:22-06:00",
     }
@@ -293,6 +295,10 @@ def test_confirmed_debits(
     assert event["status"] == "parsed" and event["direction"] == "debit"
     assert event["reference"] == REFERENCE and event["account_last4"] == "0000"
     assert event.get("counterparty_account_last4") == destination
+    assert event["source"] == {"account_last4": "0000"}
+    if destination:
+        assert event["destination"] == {"account_last4": destination}
+    assert event["concept"] == "Ejemplo"
     assert (event["amount"], event["currency"], event["occurred_at"]) == (
         amount,
         currency,
@@ -427,7 +433,7 @@ def test_usd_and_private_row() -> None:
 
     body = BODY.replace("Colones", "Dólares").replace("02:31:22 p.m.", "12:31:22 a.m.")
     [row] = parse_sinpe(body)
-    for private in ("CR00000000000000000000", "CLIENTE DE PRUEBA", "prueba SINPE"):
+    for private in ("CR00000000000000000000", "CLIENTE DE PRUEBA"):
         assert private not in json.dumps(row)
     [event] = parse(notice(body))
     assert event["currency"] == "USD"
