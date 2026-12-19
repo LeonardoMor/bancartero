@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 import pytest
 
+from bancartero.events import Event
 from bancartero.store import ContinuityError, Store
 
 
@@ -45,10 +46,10 @@ def test_restart_and_reset(path: Path) -> None:
         assert store.start("inbox", 1, 100) == 10
 
 
-ROW: dict[str, str | int] = {"event_id": "offline", "amount": "1.00", "template": "card.v1"}
+ROW: Event = {"event_id": "offline", "amount": "1.00", "template": "card.v1"}
 
 
-def records(path: Path) -> dict[str, dict[str, str | int]]:
+def records(path: Path) -> dict[str, Event]:
     with closing(sqlite3.connect(path)) as db:
         rows = db.execute("SELECT event_id, payload FROM events")
         return {key: json.loads(data) for key, data in rows}

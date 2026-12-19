@@ -192,6 +192,8 @@ def parse_sinpe(text: str) -> list[dict[str, str]]:
         "currency": currency,
         "occurred_at": occurred_at,
     }
+    if concept and concept.strip():
+        row["_concept"] = concept.strip()
     if destination:
         row["counterparty_account_last4"] = destination[-4:]
     return [row]

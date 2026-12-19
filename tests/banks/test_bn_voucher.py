@@ -5,6 +5,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from bancartero.__main__ import parse
+from bancartero.events import Event
 from bancartero.schema import schema
 
 VOUCHER = """Estimado señor(a): PERSONA EJEMPLO
@@ -20,9 +21,7 @@ Estimado cliente, esta notificación es generada de forma automática de acuerdo
 HELP = """Con el fin de brindarle una mejor atención, le solicitamos que las consultas referentes a tarjetas de crédito y débito sean dirigidas a nuestro CENTRO ESPECIALIZADO DE TARJETAS, al teléfono 0000-0000 opción 1-1. Para consultas relacionadas con cualquier otro servicio del Banco Nacional, por favor, contacte a nuestro CENTRO DE LLAMADAS, al teléfono 0000-0000. Muchas gracias"""
 
 
-def voucher(
-    text: str, html: str | None = None, subject: str = "Voucher Digital"
-) -> dict[str, str | int]:
+def voucher(text: str, html: str | None = None, subject: str = "Voucher Digital") -> Event:
     msg = EmailMessage()
     msg["From"] = "BN Contacto Digital <bncontacto@bncr.fi.cr>"
     msg["Subject"] = subject

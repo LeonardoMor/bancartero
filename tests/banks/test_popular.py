@@ -3,6 +3,7 @@ from email.message import EmailMessage
 import pytest
 
 from bancartero.__main__ import parse
+from bancartero.events import Event
 
 CARD = "tarjetaBPnotifica@bancopopularinforma.fi.cr"
 NOTICE = "BPNotifica@bpdc.fi.cr"
@@ -14,7 +15,7 @@ Auth # 123456, Ref # 000000004321, por 1,234.56Colones
 Cualquier duda o consulta sobre la transacción, comuníquese al teléfono 800-257-0422, cuyo horario de atención es 24/7, los 365 días del año. También puede escribir al correo electrónico CallCenter800Tarjetas@bp.fi.cr, el cual tiene un horario de atención de lunes a viernes de 8:00am a 4:30pm, el tiempo de respuesta promedio es de 1 día hábil."""
 
 
-def mail(sender: str, subject: str, body: str, alt: str = "") -> list[dict[str, str | int]]:
+def mail(sender: str, subject: str, body: str, alt: str = "") -> list[Event]:
     msg = EmailMessage()
     msg["From"] = sender
     msg["Subject"] = subject
@@ -24,7 +25,7 @@ def mail(sender: str, subject: str, body: str, alt: str = "") -> list[dict[str, 
     return parse(msg.as_bytes())
 
 
-def check(rows: list[dict[str, str | int]], **expected: str) -> None:
+def check(rows: list[Event], **expected: object) -> None:
     (row,) = rows
     assert row == dict(
         expected,
@@ -193,7 +194,21 @@ def test_transfer(subject: str, body: str, direction: str, template: str) -> Non
         amount="4321.50",
         amount_raw="4,321.50",
         reference=REF,
-        **({"account_last4": "4567"} if subject == IN else {}),
+        **(
+            {
+                "account_last4": "4567",
+                "counterparty_account_last4": "0123",
+                "source": {"name": "UNO_FICTICIO", "account_last4": "0123"},
+                "destination": {"name": "DOS_FICTICIO", "account_last4": "4567"},
+                "concept": "Pago_inventado",
+            }
+            if subject == IN
+            else {
+                "source": {"name": "UNO FICTICIO"},
+                "destination": {"name": "DOS FICTICIO"},
+                "concept": "Pago inventado",
+            }
+        ),
     )
 
 

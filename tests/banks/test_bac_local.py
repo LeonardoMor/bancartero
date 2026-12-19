@@ -4,6 +4,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from bancartero.__main__ import parse
+from bancartero.events import Event
 from bancartero.schema import schema
 
 NOTICE = """BAC Credomatic le comunica que PERSONA DE EJEMPLO realizó una transferencia
@@ -27,7 +28,7 @@ def test_destination_credit(amount: str, expected: str) -> None:
     assert event["amount_raw"] == amount and event["currency"] == "CRC"
     assert event["amount"] == expected
     assert event["reference"] == "0000001234"
-    assert "PERSONA" not in str(event) and "prueba" not in str(event)
+    assert "*****" not in str(event)
 
 
 @pytest.mark.parametrize(
@@ -61,7 +62,7 @@ FULL = (
 )
 
 
-def notice(body: str, subject: str = SUBJECT) -> list[dict[str, str | int]]:
+def notice(body: str, subject: str = SUBJECT) -> list[Event]:
     msg = EmailMessage()
     msg["From"] = "notificaciones@baccredomatic.com"
     msg["Subject"] = subject
@@ -85,7 +86,10 @@ def test_local_notice() -> None:
     [item] = notice(FULL)
     assert item["direction"] == "credit" and item["amount"] == "5000.00"
     assert item["template"] == "bac.local.v1" and item["kind"] == "transfer"
-    assert "_evidence" not in item and "PERSONA" not in str(item)
+    assert "_evidence" not in item and "CLIENTE EJEMPLO" not in str(item)
+    assert item["source"] == {"name": "PERSONA DE EJEMPLO"}
+    assert item["destination"] == {"account_last4": "0042"}
+    assert item["concept"] == "prueba."
 
 
 @pytest.mark.parametrize(

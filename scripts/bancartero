@@ -18,5 +18,5 @@ case ${1-} in
     *)
         exec docker run --rm -i --pull=never --network none --read-only --log-driver none \
             --cap-drop=ALL --security-opt=no-new-privileges \
-            "${BANCARTERO_IMAGE:-ghcr.io/leonardomor/bancartero:0.1.0}" "$@" ;;
+            "${BANCARTERO_IMAGE:-ghcr.io/leonardomor/bancartero:0.1.1}" "$@" ;;
 esac

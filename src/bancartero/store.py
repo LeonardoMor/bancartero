@@ -8,6 +8,8 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Self
 
+from .events import Event
+
 PUBLISHED = "CREATE TABLE IF NOT EXISTS published (event_id TEXT PRIMARY KEY) STRICT"
 
 
@@ -88,9 +90,7 @@ class Store:
         self._mailbox = (source, validity)
         return int(uid)
 
-    def commit(
-        self, previous: int, uid: int, message_key: str, rows: list[dict[str, str | int]]
-    ) -> None:
+    def commit(self, previous: int, uid: int, message_key: str, rows: list[Event]) -> None:
         if self._mailbox is None or uid <= previous:
             raise ContinuityError("missing or non-advancing checkpoint")
         with self.db:

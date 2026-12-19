@@ -7,7 +7,7 @@ Bancartero (*banco* + *cartero*) reads one email from standard input. It recogni
 ## Run with Docker
 
 ```sh
-docker pull ghcr.io/leonardomor/bancartero:0.1.0
+docker pull ghcr.io/leonardomor/bancartero:0.1.1
 docker compose run --rm -T offline banks
 ```
 
@@ -23,6 +23,8 @@ docker run --rm -i --network none --read-only bancartero:test parse < tests/fixt
 ```
 
 Expect a `parsed` event for `Example Market`, `12450.00` CRC. Each output line is a [v1 JSON event](schema/event-v1.json). Identical input bytes and row position produce the same ID. Distinct emails about the same purchase can have different IDs. Never treat those IDs as proof of distinct bank transactions.
+
+**Upgrading to 0.1.1:** [Transfer details](docs/formats.md#transfer-details) can include names, account suffixes and free-text concepts. Treat them as sensitive, untrusted data. Update strict receivers using the new `schema --watch` before sending events.
 
 - `parsed`: extracted transaction details, **not** verified settlement. Use `amount` for calculations (positive ASCII decimal string, period and exactly two fractional digits, no grouping) and `amount_raw` for the [original numeric spelling](docs/formats.md#monetary-fields). All offline events have `trust: unverified`; do not use them for automatic writes.
 - `needs_review`: unknown layout, conflicting evidence or incomplete transaction details. See [recognized formats](docs/formats.md). Transfer direction is relative to the named account, not the mailbox owner.

@@ -19,11 +19,11 @@ _REF = r"(?P<ref>[0-9]{25})"
 _SUMMARY = rf"Monto: {_MONEY} Fecha: {_TIME} Referencia: {_REF}"
 _ACCOUNT = r"CR(?:[0-9]{16}|(?:[0-9]{2})?\*{4})[0-9]{4}"
 _HOLDER = r"[^:@]{1,120}"
-_SOURCE = rf"(?P<currency>CRC|USD) {_ACCOUNT}"
+_SOURCE = rf"(?P<currency>CRC|USD) (?P<origin>{_ACCOUNT})"
 _DEST = rf"(?P=currency) (?P<account>{_ACCOUNT})"
 _ACCOUNTS = (
-    rf" Cuenta origen: Titular: {_HOLDER} Cuenta: {_SOURCE}"
-    rf" Cuenta destino: Titular: {_HOLDER} Cuenta: {_DEST}"
+    rf" Cuenta origen: Titular: (?P<source_holder>{_HOLDER}) Cuenta: {_SOURCE}"
+    rf" Cuenta destino: Titular: (?P<destination_holder>{_HOLDER}) Cuenta: {_DEST}"
 )
 _RECEIPT = r"Concepto: (?P<concept>[^:@]{1,180}) " + _SUMMARY + _ACCOUNTS
 _CREDIT = re.compile(
@@ -38,15 +38,15 @@ _DEBIT = re.compile(
     _HELLO
     + r"Notificación de transferencia Te informamos que se aplicó un débito en tiempo real a tu cuenta\. "
     + _DETAILS
-    + r"Cuenta: (?P<account>CR[0-9]{2}\*{4}[0-9]{4}) Concepto: Débito aplicado por otra entidad financiera "
+    + r"Cuenta: (?P<account>CR[0-9]{2}\*{4}[0-9]{4}) Concepto: (?P<concept>Débito aplicado por otra entidad financiera) "
     + _SUMMARY
 )
 _BAR = " " + "-" * 50 + " "
 _LEGACY = re.compile(
-    r"¡Hola![^:@]{1,100} Recepción de fondos Resumen de Operación Concepto [^:@]{1,180}"
+    r"¡Hola![^:@]{1,100} Recepción de fondos Resumen de Operación Concepto (?P<concept>[^:@]{1,180})"
     rf"{_BAR}Monto {_MONEY}{_BAR}Fecha {_TIME}{_BAR}Referencia {_REF}"
-    rf" Cuenta Origen Titular {_HOLDER}{_BAR}Cuenta {_SOURCE}"
-    rf" Cuenta Destino Titular {_HOLDER}{_BAR}Cuenta {_DEST}"
+    rf" Cuenta Origen Titular (?P<source_holder>{_HOLDER}){_BAR}Cuenta {_SOURCE}"
+    rf" Cuenta Destino Titular (?P<destination_holder>{_HOLDER}){_BAR}Cuenta {_DEST}"
 )
 _FOOTERS = (
     " Recordá que en la app recibís tres veces más intereses ",
@@ -98,20 +98,26 @@ def parse_transfer(text: str) -> list[dict[str, str]]:
         when = datetime.strptime(match["time"], "%d/%m/%Y %H:%M:%S")
     except ValueError:
         return review
-    return [
-        {
-            "status": "parsed",
-            "amount": amount,
-            "amount_raw": match["amount"],
-            "currency": currency,
-            "direction": "debit" if match.re is _DEBIT else "credit",
-            "reference": match["ref"],
-            "local_time": when.isoformat(),
-            "account_last4": match["account"][-4:],
-            "_subject": _OLD if legacy else _CURRENT,
-            "_evidence": sha256(match[0].encode()).hexdigest(),
-        }
-    ]
+    row = {
+        "status": "parsed",
+        "_concept": match["concept"],
+        "amount": amount,
+        "amount_raw": match["amount"],
+        "currency": currency,
+        "direction": "debit" if match.re is _DEBIT else "credit",
+        "reference": match["ref"],
+        "local_time": when.isoformat(),
+        "account_last4": match["account"][-4:],
+        "_subject": _OLD if legacy else _CURRENT,
+        "_evidence": sha256(match[0].encode()).hexdigest(),
+    }
+    if match.re is not _DEBIT:
+        row.update(
+            _source_holder=match["source_holder"],
+            _destination_holder=match["destination_holder"],
+            counterparty_account_last4=match["origin"][-4:],
+        )
+    return [row]
 
 
 TEMPLATE = Template(

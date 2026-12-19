@@ -4,10 +4,34 @@ from hashlib import sha256
 
 from .banks import Bank, Template
 
+MAX_DETAIL = 200  # Longest bounded concept in the supported layouts (BAC local).
+
+type Event = dict[str, str | int | dict[str, str]]
+
+
+def _detail(value: str) -> str:
+    # Apply the same privacy limit as merchant text, without dropping the transfer.
+    return value if len(value) <= MAX_DETAIL and sum(c.isdigit() for c in value) < 13 else ""
+
+
+def _transfer(event: Event, row: dict[str, str]) -> None:
+    # Resolve the two roles only after MIME agreement and final direction selection.
+    reported = "destination" if event["direction"] == "credit" else "source"
+    for role in ("source", "destination"):
+        suffix = row.get("account_last4" if role == reported else "counterparty_account_last4")
+        party = {"account_last4": suffix} if suffix else {}
+        for key in ("holder", "name"):
+            if text := _detail(row.get(f"_{role}_{key}", "")):
+                party[key] = text
+        if party:
+            event[role] = party
+    if concept := _detail(row.get("_concept", "")):
+        event["concept"] = concept
+
 
 def events(
     raw: bytes, alternatives: list[list[dict[str, str]]], bank: Bank, template: Template | None
-) -> list[dict[str, str | int]]:
+) -> list[Event]:
     rows, *others = alternatives
     conflict = {"status": "needs_review", "reason": "conflicting_bodies"}
     if any(len(other) != len(rows) for other in others):
@@ -25,11 +49,11 @@ def events(
         ]
 
     digest = sha256(raw + b"\0")
-    results: list[dict[str, str | int]] = []
+    results: list[Event] = []
     for index, row in enumerate(rows):
         identity = digest.copy()
         identity.update(str(index).encode())
-        event: dict[str, str | int] = {
+        event: Event = {
             **{key: value for key, value in row.items() if not key.startswith("_")},
             "schema_version": 1,
             "trust": "unverified",
@@ -42,5 +66,7 @@ def events(
             event["kind"] = template.kind
             if template.direction != "from_row":
                 event["direction"] = template.direction
+            if template.kind == "transfer":
+                _transfer(event, row)
         results.append(event)
     return results

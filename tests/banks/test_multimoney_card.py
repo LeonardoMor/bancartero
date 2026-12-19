@@ -3,6 +3,7 @@ from email.message import EmailMessage
 import pytest
 from jsonschema import Draft202012Validator
 
+from bancartero.events import Event
 from bancartero.parser import parse
 from bancartero.schema import schema
 
@@ -29,7 +30,7 @@ STAR = NEW.replace("cuota: 22", "cuota*: 22").replace(
 )
 
 
-def event(subject: str, body: str, alternative: str) -> dict[str, str | int]:
+def event(subject: str, body: str, alternative: str) -> Event:
     msg = EmailMessage()
     msg["From"] = SENDER
     msg["Subject"] = subject

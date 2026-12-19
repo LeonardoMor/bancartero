@@ -57,6 +57,7 @@ def parse_local(text: str) -> list[dict[str, str]]:
         return []
     recipient, origin, suffix, date, time, money, currency, concept, reference = match.groups()
     invalid = [{"status": "needs_review", "reason": "invalid_transfer"}]
+    original_concept = concept
     if not any(ch.isdigit() for ch in concept):
         echo = r" (?:USD|d[oó]lares)$" if currency == "USD" else r" (?:CRC|colones)$"
         concept = re.sub(echo, "", concept.strip('"'), flags=re.IGNORECASE)
@@ -72,6 +73,8 @@ def parse_local(text: str) -> list[dict[str, str]]:
             "status": "parsed",
             "direction": "credit",
             "account_last4": suffix,
+            "_source_name": origin,
+            "_concept": original_concept,
             "amount": amount,
             "amount_raw": money,
             "currency": currency,
@@ -87,7 +90,7 @@ TEMPLATE = Template(
     parse=parse_local,
     kind="transfer",
     direction="credit",
-    shape="local_transfer",
+    shape="named_credit",
     subject=matches,
     senders=frozenset({"notificaciones@baccredomatic.com"}),
 )

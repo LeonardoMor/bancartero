@@ -3,7 +3,7 @@
 Use Linux, Docker Engine and Compose v2 or later. No host Python is needed for Bancartero. From the directory containing [compose.yaml](../compose.yaml):
 
 ```sh
-docker pull ghcr.io/leonardomor/bancartero:0.1.0
+docker pull ghcr.io/leonardomor/bancartero:0.1.1
 docker compose --profile '*' config --quiet
 docker compose run --rm -T offline banks
 ```
@@ -60,7 +60,7 @@ To roll back, stop all writers again. Preserve the failed state separately. Use 
 
 ## Release gate
 
-CI builds the same checkout separately for Linux AMD64 and ARM64 (emulated via QEMU on disposable runners). It checks the image architecture, runtime UID, Compose restrictions, bank registry, both schemas, fixture output and license files. A failed or skipped architecture blocks release. CI is read-only. A tag alone publishes nothing. For this release only, after green master CI and approval, sign the annotated tag `v0.1.0` at that commit using a registered owner SSH signing key and manually dispatch `release.yml` from master with `revision` equal to the full SHA. The publish job alone receives package write access. Check both clean pull jobs and verify anonymous access separately; package visibility is independent of source visibility.
+CI builds the same checkout separately for Linux AMD64 and ARM64 (emulated via QEMU on disposable runners). It checks the image architecture, runtime UID, Compose restrictions, bank registry, both schemas, fixture output and license files. A failed or skipped architecture blocks release. CI is read-only. A tag alone publishes nothing. For this release only, after green master CI and approval, sign the annotated tag `v0.1.1` at that commit using a registered owner SSH signing key and manually dispatch `release.yml` from master with `revision` equal to the full SHA. The publish job alone receives package write access. Check both clean pull jobs and verify anonymous access separately; package visibility is independent of source visibility.
 
 Run the same gate from the checkout against a local build (use `arm64` on ARM):
 

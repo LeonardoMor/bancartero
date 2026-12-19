@@ -1,6 +1,7 @@
 """Build the offline contract from the same registrations used for parsing."""
 
 from .banks import discover
+from .events import MAX_DETAIL
 from .money import NUMBER
 
 _LAST4 = {"type": "string", "pattern": "^[0-9]{4}$"}
@@ -20,8 +21,29 @@ def _referenced(time_pattern: str, width: int) -> dict[str, object]:
     }
 
 
+_TEXT = {"type": "string", "minLength": 1, "maxLength": MAX_DETAIL}
+
+
+def _party(**fields: object) -> dict[str, object]:
+    return {
+        "type": "object",
+        "properties": fields,
+        "minProperties": 1,
+        "additionalProperties": False,
+    }
+
+
 _SHAPES = {
-    "account_seconds_ref25": {"$ref": "#/$defs/transfer", **_referenced(_SECONDS, 25)},
+    "account_seconds_ref25": {
+        "$ref": "#/$defs/transfer",
+        "allOf": [_referenced(_SECONDS, 25)],
+        "properties": {
+            "counterparty_account_last4": _LAST4,
+            "source": _party(account_last4=_LAST4, holder=_TEXT),
+            "destination": _party(account_last4=_LAST4, holder=_TEXT),
+            "concept": _TEXT,
+        },
+    },
     "merchant_seconds": {
         "properties": {
             "merchant": {"type": "string", "minLength": 1},
@@ -35,7 +57,12 @@ _SHAPES = {
     "card_minutes_ref12": {"$ref": "#/$defs/card", **_referenced(_MINUTES, 12)},
     "mobile_transfer": {
         "allOf": [_referenced(_SECONDS, 25)],
-        "properties": {"currency": {"const": "CRC"}},
+        "properties": {
+            "currency": {"const": "CRC"},
+            "source": _party(name=_TEXT),
+            "destination": _party(name=_TEXT),
+            "concept": _TEXT,
+        },
     },
     "mobile_minutes": _referenced(_MINUTES, 25),
     "account_minutes": {
@@ -68,8 +95,31 @@ _SHAPES = {
     },
     "offset_transfer": {
         "$ref": "#/$defs/transfer",
-        "properties": {"occurred_at": _OFFSET, "counterparty_account_last4": _LAST4},
+        "properties": {
+            "occurred_at": _OFFSET,
+            "counterparty_account_last4": _LAST4,
+            "source": _party(account_last4=_LAST4),
+            "destination": _party(account_last4=_LAST4),
+            "concept": _TEXT,
+        },
         "required": ["occurred_at"],
+    },
+    "named_credit": {
+        "$ref": "#/$defs/local_transfer",
+        "properties": {
+            "source": _party(name=_TEXT),
+            "destination": _party(account_last4=_LAST4),
+            "concept": _TEXT,
+        },
+    },
+    "named_accounts": {
+        "$ref": "#/$defs/local_transfer",
+        "properties": {
+            "counterparty_account_last4": _LAST4,
+            "source": _party(account_last4=_LAST4, name=_TEXT),
+            "destination": _party(account_last4=_LAST4, name=_TEXT),
+            "concept": _TEXT,
+        },
     },
     "local_transfer": {
         "$ref": "#/$defs/transfer",

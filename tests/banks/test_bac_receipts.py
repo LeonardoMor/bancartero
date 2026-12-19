@@ -4,6 +4,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from bancartero.__main__ import parse
+from bancartero.events import Event
 from bancartero.schema import schema
 
 PAYMENT = """Comprobante de pago de tarjeta BAC Comprobante de pago de tarjeta
@@ -19,7 +20,7 @@ Descripción del código creado: Retiro sin tarjeta
 Lugar donde se retiró el dinero: EJEMPLO - ATM 1 Muchas gracias."""
 
 
-def receipt(sender: str, subject: str, body: str) -> dict[str, str | int]:
+def receipt(sender: str, subject: str, body: str) -> Event:
     msg = EmailMessage()
     msg["From"] = sender + "@baccredomatic.com"
     msg["Subject"] = subject
