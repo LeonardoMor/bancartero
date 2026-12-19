@@ -1,6 +1,8 @@
 # Delivery queue
 
-`watch` commits the mailbox position and its events together. Run **one** separate `deliver` worker per database. Use a private local directory or a [signed webhook](webhooks.md), not both: the published-ID ledger is shared, not per destination. Neither worker needs Gmail credentials. Offline `parse` and historical dry runs never enqueue records.
+`watch` commits the mailbox position and its events together in SQLite. Only `watch` needs Gmail credentials. Offline `parse` and historical dry runs never enqueue records.
+
+Run **one delivery worker per database**. In [Docker Compose](docker.md#optional-services), both delivery services run the `deliver` command: `deliver` writes JSON files and `webhook` sends [signed webhooks](webhooks.md). Choose one, not both. The database tracks published event IDs once for the whole queue, not separately for each destination.
 
 By default `deliver` processes up to 100 rows and exits. `--follow` drains batches continuously, checking every five seconds when idle. An unavailable output or failed POST stops the batch at the failed event; subsequent rows wait. The worker retries with exponential backoff (5 to 300 seconds); per-event delay is persisted, with an immediate attempt on restart. An invalid configuration, broken checkpoint or conflicting file requires operator attention. Use `--status` instead of `--follow` to count pending rows without sending anything. An exclusive lock on the state directory prevents overlapping publishers, including during backoff. Use one queue per directory.
 

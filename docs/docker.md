@@ -21,17 +21,22 @@ Expect `Example Market`, `12450.00` CRC and `unverified`. The default service li
 
 ## Optional services
 
-Copy `compose.yaml` to a private directory outside the checkout. Prepare [config.toml](../config.example.toml), `gmail` and persistent `state/` beside it using the [configuration reference](configuration.md). Mounts fail if sources are missing. An explicit service name activates its profile. Never start all profiles together. Run only one watcher and **one destination** per database.
+For continuous monitoring and delivery, run **two containers from the same image**: `watch` and exactly one of `deliver` or `webhook`. They share `state/events.sqlite`. The watcher records new events even when the destination is unavailable. The delivery worker retries pending events without needing access to Gmail.
+
+Copy `compose.yaml` to a private directory outside the checkout. Prepare [config.toml](../config.example.toml), `gmail` and persistent `state/` beside it using the [configuration reference](configuration.md). Mounts fail if sources are missing. Run the commands below from that directory. Naming a service activates its profile; never start all profiles together.
+
+After authorizing mailbox access, run this once **before starting the workers**. A new database starts at the current end of the mailbox, skipping existing mail. An existing database resumes from its saved position. Do not run this command alongside an active watcher.
 
 ```sh
-# Only after mailbox approval: initialize at the current end, or resume existing state.
 docker compose run --rm -T watch watch --config /config.toml --once
-docker compose up -d watch
-# Choose one:
-docker compose up -d deliver  # files, requires a separate persistent out/ directory
-# docker compose up -d webhook  # requires webhook.toml and webhook secret file
-docker compose ps -a
 ```
+
+Choose **one** command per database:
+
+- **JSON files:** Create a persistent `out/` directory, then run `docker compose up -d watch deliver`.
+- **Signed webhooks:** Prepare `webhook.toml` and the `webhook` secret file, then run `docker compose up -d watch webhook`.
+
+Run `docker compose ps -a` to check that `watch` and the chosen delivery service are running. The `--once` container exits and is removed; it is not a third service.
 
 - `watch` (profile `mail`) mounts only state and read-only Gmail configuration and credential. See [safety and recovery](watch.md).
 - `deliver` (profile `files`) mounts only `state/` and `out/`, without networking. Give consumers access only to `out/`. A consumer should rescan on startup and periodically even with file notifications. Example: [Hermes](../examples/hermes/README.md).
