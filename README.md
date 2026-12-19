@@ -2,9 +2,15 @@
 
 Turn Costa Rican bank notification emails into structured transaction events, without giving an automation tool your mailbox or bank login.
 
-Bancartero (*banco* + *cartero*) reads one email from standard input. It recognizes [selected notices](docs/formats.md) from BAC Credomatic, Banco Nacional, Banco de Costa Rica, Banco Popular, Davivienda, MultiMoney, Promerica and Wink. The offline parser does not connect to a mailbox or authenticate senders. The opt-in [Gmail watcher](docs/watch.md) checkpoints new mail locally. A separate [delivery worker](docs/delivery.md) hands off durable files or [signed webhooks](docs/webhooks.md), then drops acknowledged payloads by default. No mode makes bookings or requires an AI model.
+Bancartero (*banco* + *cartero*) recognizes [selected notices](docs/formats.md) from BAC Credomatic, Banco Nacional, Banco de Costa Rica, Banco Popular, Davivienda, MultiMoney, Promerica and Wink. No mode makes bookings or requires an AI model.
 
 ## Run with Docker
+
+**Continuous Gmail monitoring and delivery use two containers running the same image.** The [watcher](docs/watch.md) (`watch`) reads new mail and queues events in SQLite. A [delivery worker](docs/delivery.md) writes JSON files (`deliver`) or sends [signed webhooks](docs/webhooks.md) (`webhook`). [Choose one destination](docs/docker.md#optional-services), not both.
+
+Only the watcher needs Gmail credentials. Running `watch` alone queues events but does not deliver them. If delivery fails, the worker can retry while the watcher keeps collecting mail. By default, the worker removes acknowledged payloads from SQLite.
+
+**Offline use needs only one short-lived container.** The `parse` command reads one email from standard input without connecting to Gmail or authenticating the sender. To list supported banks without starting either worker:
 
 ```sh
 docker pull ghcr.io/leonardomor/bancartero:0.1.1
