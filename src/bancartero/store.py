@@ -17,6 +17,12 @@ class ContinuityError(Exception):
     """Mailbox or UID continuity cannot be established."""
 
 
+def is_contention(error: sqlite3.OperationalError) -> bool:
+    # Extended SQLite result codes keep the primary code in the low byte.
+    code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+    return code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
 class Store:
     def __init__(self, path: Path, *, existing: bool = False) -> None:
         self.existing = existing
@@ -57,6 +63,54 @@ class Store:
     def __exit__(self, *args: object) -> None:
         self.db.close()
 
+    def checkpoint(self, source: str) -> tuple[int, int]:
+        tables = self.db.execute(
+            "SELECT name FROM sqlite_schema WHERE type = 'table' "
+            "AND name IN ('events', 'checkpoint')"
+        ).fetchall()
+        if len(tables) != 2:
+            raise ContinuityError("missing state tables")
+        try:
+            self.db.execute("SELECT rowid, event_id, payload FROM events LIMIT 0")
+            rows = self.db.execute(
+                "SELECT id, source, validity, uid FROM checkpoint LIMIT 2"
+            ).fetchall()
+        except sqlite3.OperationalError as exc:
+            if is_contention(exc):
+                raise
+            raise ContinuityError("incomplete state tables") from exc
+        if len(rows) != 1:
+            raise ContinuityError("missing or ambiguous checkpoint")
+        key, saved, validity, uid = rows[0]
+        if (
+            type(key) is not int
+            or key != 1
+            or saved != source
+            or type(validity) is not int
+            or not 1 <= validity <= 4294967295
+            or type(uid) is not int
+            or not 0 <= uid <= 4294967295
+        ):
+            raise ContinuityError("invalid checkpoint")
+        return validity, uid
+
+    def prepare_delivery(self) -> None:
+        self.db.execute(PUBLISHED)
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS retry (event_id TEXT PRIMARY KEY, delay INTEGER NOT NULL) STRICT"
+        )
+        # Both inserts are positional; IF NOT EXISTS does not validate existing tables.
+        key = ("event_id", "TEXT", 1)
+        for table, expected in (
+            ("published", [key]),
+            ("retry", [key, ("delay", "INTEGER", 0)]),
+        ):
+            columns = self.db.execute(
+                "SELECT name, type, pk FROM pragma_table_info(?) ORDER BY cid", (table,)
+            ).fetchall()
+            if columns != expected:
+                raise ContinuityError("invalid delivery tables")
+
     def start(self, source: str, validity: int, initial_uid: int) -> int:
         self._mailbox = None
         with self.db:
@@ -70,25 +124,13 @@ class Store:
                     "INSERT INTO checkpoint VALUES (1, ?, ?, ?)",
                     (source, validity, initial_uid),
                 )
-            else:
-                tables = self.db.execute(
-                    "SELECT name FROM sqlite_schema WHERE type = 'table' "
-                    "AND name IN ('events', 'checkpoint')"
-                ).fetchall()
-                if len(tables) != 2:
-                    raise ContinuityError("missing state tables")
-            row = self.db.execute(
-                "SELECT source, validity, uid FROM checkpoint WHERE id = 1"
-            ).fetchone()
-            if row is None:
-                raise ContinuityError("missing checkpoint")
-            saved, epoch, uid = row
-            if (saved, epoch) != (source, validity):
+            epoch, uid = self.checkpoint(source)
+            if epoch != validity:
                 raise ContinuityError("mailbox or UIDVALIDITY changed")
             self.db.execute(PUBLISHED)
         self._new = False
         self._mailbox = (source, validity)
-        return int(uid)
+        return uid
 
     def commit(self, previous: int, uid: int, message_key: str, rows: list[Event]) -> None:
         if self._mailbox is None or uid <= previous:

@@ -16,8 +16,8 @@ umask 077
 docker compose run --rm -T offline schema --watch > watch.json
 ```
 
-After authorizing mail and checking the backlog, `docker compose up -d watch deliver`
-runs the watcher and file publisher. First delivery can include old events.
+After authorizing mail and checking the backlog, `docker compose up -d run`
+runs the watcher and file publisher in one container. First delivery can include old events.
 Give the reader only `watch.json` and a read-only view of `out/`, **not** the
 parent, Docker socket, mail secrets or SQLite state. Use the same mapped UID,
 a trusted private directory (0700) and regular event files (0600). Enforce
@@ -80,7 +80,7 @@ replay and YNAB checks. Test with writes disabled and obtain separate approval.
 
 ## Authenticated webhook instead
 
-Use the [`webhook` publisher](../../docs/webhooks.md) **instead of** `deliver`;
+Use [`run-webhook`](../../docs/webhooks.md) **instead of** `run`;
 they share a delivery ledger, so running both does not broadcast to both.
 Use a private HTTPS receiver with a shared secret. Before parsing, compare
 `X-Hub-Signature-256` in constant time against `sha256=` plus the lowercase hex

@@ -6,14 +6,19 @@ Bancartero (*banco* + *cartero*) recognizes [selected notices](docs/formats.md) 
 
 ## Run with Docker
 
-**Continuous Gmail monitoring and delivery use two containers running the same image.** The [watcher](docs/watch.md) (`watch`) reads new mail and queues events in SQLite. A [delivery worker](docs/delivery.md) writes JSON files (`deliver`) or sends [signed webhooks](docs/webhooks.md) (`webhook`). [Choose one destination](docs/docker.md#optional-services), not both.
+**Run one container to watch Gmail and deliver events.** After [setup](docs/docker.md#optional-services), choose one destination:
 
-Only the watcher needs Gmail credentials. Running `watch` alone queues events but does not deliver them. If delivery fails, the worker can retry while the watcher keeps collecting mail. By default, the worker removes acknowledged payloads from SQLite.
+- JSON files: `docker compose up -d run`
+- [Signed webhooks](docs/webhooks.md): `docker compose up -d run-webhook`
+
+One process runs two threads. The [watcher](docs/watch.md) saves events and the mailbox checkpoint together in SQLite. The [publisher](docs/delivery.md) retries independently and removes acknowledged payloads by default. On first use, the service starts at the current end of the mailbox. It initializes the database itself; no separate scan is needed.
+
+**Upgrading to 0.2.0:** Stop both old containers before starting the combined service. Keep the same state directory and destination. The combined service has access to Gmail and the destination. For [credential isolation](docs/docker.md#optional-two-container-setup), the separate services remain available and require an initialized database. `watch` alone does not deliver.
 
 **Offline use needs only one short-lived container.** The `parse` command reads one email from standard input without connecting to Gmail or authenticating the sender. To list supported banks without starting either worker:
 
 ```sh
-docker pull ghcr.io/leonardomor/bancartero:0.1.1
+docker pull ghcr.io/leonardomor/bancartero:0.2.0
 docker compose run --rm -T offline banks
 ```
 
@@ -30,10 +35,10 @@ docker run --rm -i --network none --read-only bancartero:test parse < tests/fixt
 
 Expect a `parsed` event for `Example Market`, `12450.00` CRC. Each output line is a [v1 JSON event](schema/event-v1.json). Identical input bytes and row position produce the same ID. Distinct emails about the same purchase can have different IDs. Never treat those IDs as proof of distinct bank transactions.
 
-**Upgrading to 0.1.1:** [Transfer details](docs/formats.md#transfer-details) can include names, account suffixes and free-text concepts. Treat them as sensitive, untrusted data. Update strict receivers using the new `schema --watch` before sending events.
+[Transfer details](docs/formats.md#transfer-details) can include names, account suffixes and free-text concepts. Treat them as sensitive, untrusted data. If upgrading from before 0.1.1, update strict receivers using `schema --watch` before sending events.
 
 - `parsed`: extracted transaction details, **not** verified settlement. Use `amount` for calculations (positive ASCII decimal string, period and exactly two fractional digits, no grouping) and `amount_raw` for the [original numeric spelling](docs/formats.md#monetary-fields). All offline events have `trust: unverified`; do not use them for automatic writes.
-- `needs_review`: unknown layout, conflicting evidence or incomplete transaction details. See [recognized formats](docs/formats.md). Transfer direction is relative to the named account, not the mailbox owner.
+- `needs_review`: unknown layout, conflicting evidence or incomplete transaction details. For watcher events, [match the original Gmail message](docs/watch.md#matching-a-gmail-message-to-a-watcher-event) by full event ID, not by subject or time. Transfer direction is relative to the named account, not the mailbox owner.
 - `ignored`: recognized non-purchase outcome such as a decline.
 
 Exit `0` means the message was processed, including review outcomes. An unknown address on a registered bank domain produces an unverified `unknown_sender` review, never a transaction. Unrelated domains produce no events. Exit `1` means the message was invalid or unsupported; `2` indicates bad arguments. Size limit: 1 MiB. Keep stdout private: it may contain financial details.

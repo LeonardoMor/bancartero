@@ -1,4 +1,4 @@
-"""Bancartero command line. Only watch and webhook delivery need network access."""
+"""Bancartero command line. Only watch, run and webhook delivery use the network."""
 
 import argparse
 import json
@@ -26,15 +26,20 @@ def main() -> int:
         description="Publish up to 100 events per batch to one destination.",
     )
     delivery.add_argument("--database", type=Path, required=True)
-    destination = delivery.add_mutually_exclusive_group(required=True)
-    destination.add_argument("--out", type=Path)
-    destination.add_argument("--webhook", type=Path, metavar="CONFIG")
+    combined = commands.add_parser(
+        "run", allow_abbrev=False, description="Watch Gmail and deliver continuously."
+    )
+    combined.add_argument("--config", type=Path, required=True)
+    for worker in (combined, delivery):
+        destination = worker.add_mutually_exclusive_group(required=True)
+        destination.add_argument("--out", type=Path)
+        destination.add_argument("--webhook", type=Path, metavar="CONFIG")
+        worker.add_argument(
+            "--keep-payloads", action="store_true", help="retain acknowledged JSON in SQLite"
+        )
     action = delivery.add_mutually_exclusive_group()
     action.add_argument("--follow", action="store_true", help="drain continuously with backoff")
     action.add_argument("--status", action="store_true", help="count unpublished events only")
-    delivery.add_argument(
-        "--keep-payloads", action="store_true", help="retain acknowledged JSON in SQLite"
-    )
     watcher = commands.add_parser(
         "watch",
         allow_abbrev=False,
@@ -49,25 +54,46 @@ def main() -> int:
     watcher.add_argument("--uids", metavar="FIRST:LAST", help="dry run only, at most 500 UIDs")
     args = parser.parse_args()
     command = args.command
-    if command == "deliver":
+    if command in ("deliver", "run"):
+        from .config import load
         from .delivery import deliver, follow
+        from .store import ContinuityError
 
         try:
+            settings = load(args.config) if command == "run" else None
+            database = settings.database if settings else args.database
             target = args.out
             if args.webhook:
                 from .webhook import Webhook
 
-                target = Webhook.load(args.webhook, args.database)
+                target = Webhook.load(args.webhook, database)
+            if settings:
+                from .service import serve
+
+                serve(settings, target, keep_payloads=args.keep_payloads)
+                return 0
             if args.follow:
-                follow(args.database, target, keep_payloads=args.keep_payloads)
+                follow(database, target, keep_payloads=args.keep_payloads)
+                return 0
             counts = deliver(
-                args.database, target, status=args.status, keep_payloads=args.keep_payloads
+                database, target, status=args.status, keep_payloads=args.keep_payloads
             )
         except KeyboardInterrupt:
             return 130
+        except ContinuityError:
+            print("bancartero: review mailbox checkpoint before restarting", file=sys.stderr)
+            return 1
         except Exception:  # noqa: BLE001
             # Filesystem and SQLite errors may include private input.
-            print("bancartero: delivery stopped; check state and destination", file=sys.stderr)
+            if command == "run":
+                print(
+                    "bancartero: service stopped; check mail, state and destination",
+                    file=sys.stderr,
+                )
+            else:
+                print(
+                    "bancartero: delivery stopped; check state and destination", file=sys.stderr
+                )
             return 1
         print(json.dumps(counts))
         return 0
