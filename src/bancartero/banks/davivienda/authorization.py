@@ -32,11 +32,7 @@ def parse_authorization(text: str) -> list[dict[str, str]]:
     if not m:
         return review
     merchant = m["merchant"]
-    # The CRC layout and the two observed USD descriptor forms differ.
-    if m["unit"] == "Colones":
-        if not re.fullmatch(r"[A-ZÁÉÍÓÚÜÑ0-9 &.'-]+", merchant):
-            return review
-    elif not (("/" in merchant and "." in merchant) or ("*" in merchant and "+" in merchant)):
+    if m["unit"] == "Colones" and not re.fullmatch(r"[A-ZÁÉÍÓÚÜÑ0-9 &.'-]+", merchant):
         return review
     if (
         merchant.endswith(" ")

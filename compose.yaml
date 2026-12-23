@@ -1,5 +1,5 @@
 x-runtime: &runtime
-  image: ${BANCARTERO_IMAGE:-ghcr.io/leonardomor/bancartero:0.2.0}
+  image: ${BANCARTERO_IMAGE:-ghcr.io/leonardomor/bancartero:0.2.1}
   pull_policy: never
   read_only: true
   cap_drop: [ALL]
