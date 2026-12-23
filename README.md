@@ -13,12 +13,12 @@ Bancartero (*banco* + *cartero*) recognizes [selected notices](docs/formats.md) 
 
 One process runs two threads. The [watcher](docs/watch.md) saves events and the mailbox checkpoint together in SQLite. The [publisher](docs/delivery.md) retries independently and removes acknowledged payloads by default. On first use, the service starts at the current end of the mailbox. It initializes the database itself; no separate scan is needed.
 
-**Upgrading to 0.2.0:** Stop both old containers before starting the combined service. Keep the same state directory and destination. The combined service has access to Gmail and the destination. For [credential isolation](docs/docker.md#optional-two-container-setup), the separate services remain available and require an initialized database. `watch` alone does not deliver.
+**Upgrading from 0.1.x:** Stop both old containers before starting the combined service. Keep the same state directory and destination. The combined service has access to Gmail and the destination. For [credential isolation](docs/docker.md#optional-two-container-setup), the separate services remain available and require an initialized database. `watch` alone does not deliver.
 
 **Offline use needs only one short-lived container.** The `parse` command reads one email from standard input without connecting to Gmail or authenticating the sender. To list supported banks without starting either worker:
 
 ```sh
-docker pull ghcr.io/leonardomor/bancartero:0.2.0
+docker pull ghcr.io/leonardomor/bancartero:0.2.1
 docker compose run --rm -T offline banks
 ```
 

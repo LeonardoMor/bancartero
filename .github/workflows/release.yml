@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       revision:
-        description: Approved master commit for GHCR 0.2.0 (full SHA)
+        description: Approved master commit for GHCR 0.2.1 (full SHA)
         type: string
         required: true
 
@@ -39,13 +39,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh api users/LeonardoMor/ssh_signing_keys --jq '.[] | "LeonardoMor " + .key' > "$RUNNER_TEMP/signers"
-          git -c gpg.ssh.allowedSignersFile="$RUNNER_TEMP/signers" verify-tag refs/tags/v0.2.0
+          git -c gpg.ssh.allowedSignersFile="$RUNNER_TEMP/signers" verify-tag refs/tags/v0.2.1
           gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=master&event=push&head_sha=$GITHUB_SHA&per_page=1" \
             --jq '.workflow_runs[0].conclusion' | grep -Fx success
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse 'refs/tags/v0.2.0^{commit}')" = "$GITHUB_SHA"
+          test "$(git rev-parse 'refs/tags/v0.2.1^{commit}')" = "$GITHUB_SHA"
           test "$(git rev-parse origin/master)" = "$GITHUB_SHA"
-          python -c 'import tomllib; assert tomllib.load(open("pyproject.toml","rb"))["project"]["version"] == "0.2.0"'
+          python -c 'import tomllib; assert tomllib.load(open("pyproject.toml","rb"))["project"]["version"] == "0.2.1"'
       - name: Authenticate to GHCR
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -53,7 +53,7 @@ jobs:
       - name: Publish approved platforms
         id: build
         run: |
-          if docker buildx imagetools inspect "$IMAGE:0.2.0" 2>"$RUNNER_TEMP/check"; then
+          if docker buildx imagetools inspect "$IMAGE:0.2.1" 2>"$RUNNER_TEMP/check"; then
             echo 'Version already published'; exit 1
           fi
           grep -Eiq 'not found|manifest unknown' "$RUNNER_TEMP/check"
@@ -61,11 +61,11 @@ jobs:
           docker buildx build --platform linux/amd64,linux/arm64 --push --provenance=false --metadata-file "$RUNNER_TEMP/image.json" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label org.opencontainers.image.version=0.2.0 \
-            -t "$IMAGE:0.2.0" -t "$IMAGE:0.2" -t "$IMAGE:latest" .
+            --label org.opencontainers.image.version=0.2.1 \
+            -t "$IMAGE:0.2.1" -t "$IMAGE:0.2" -t "$IMAGE:latest" .
           digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/image.json")
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          for tag in 0.2.0 0.2 latest; do
+          for tag in 0.2.1 0.2 latest; do
             docker buildx imagetools inspect "$IMAGE:$tag" | grep -F "$digest"
           done
       - if: always()
