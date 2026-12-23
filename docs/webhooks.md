@@ -15,7 +15,7 @@ timeout = 10
 - Use an absolute path to a regular, non-symlink file owned by the runtime user, mode `0400` or `0600`. Share a dedicated random key with the receiver, never a mailbox password. Use 32–4095 printable ASCII characters without spaces, optionally followed by one LF. That LF is **not** part of the key.
 - `timeout` is a positive integer socket timeout in seconds (default `10`). `statuses` defaults to all three: `parsed`, `needs_review`, `ignored`. If supplied, use a nonempty array of these names. Unknown keys are rejected.
 
-Run with the existing writable state volume and network access to the receiver. Image arguments:
+Start one container with `docker compose up -d run-webhook`. It runs `run --config /config.toml --webhook /webhook.toml`. For [separate containers](docker.md#optional-two-container-setup), initialize the checkpoint before starting the publisher. The publisher-only command needs the existing writable state volume and network access to the receiver:
 
 ```sh
 deliver --database /state/events.sqlite --webhook /webhook.toml --follow

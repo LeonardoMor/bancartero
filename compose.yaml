@@ -1,5 +1,5 @@
 x-runtime: &runtime
-  image: ${BANCARTERO_IMAGE:-ghcr.io/leonardomor/bancartero:0.1.1}
+  image: ${BANCARTERO_IMAGE:-ghcr.io/leonardomor/bancartero:0.2.0}
   pull_policy: never
   read_only: true
   cap_drop: [ALL]
@@ -26,12 +26,14 @@ services:
     stop_grace_period: 75s
     volumes:
       - *state
-      - type: bind
+      - &mail-config
+        type: bind
         source: ./config.toml
         target: /config.toml
         read_only: true
         bind: {create_host_path: false}
-      - type: bind
+      - &gmail
+        type: bind
         source: ./gmail
         target: /run/secrets/gmail
         read_only: true
@@ -45,7 +47,8 @@ services:
     network_mode: none
     volumes:
       - *state
-      - type: bind
+      - &out
+        type: bind
         source: ./out
         target: /out
         bind: {create_host_path: false}
@@ -57,13 +60,31 @@ services:
     stop_signal: SIGINT
     volumes:
       - *state
-      - type: bind
+      - &hook-config
+        type: bind
         source: ./webhook.toml
         target: /webhook.toml
         read_only: true
         bind: {create_host_path: false}
-      - type: bind
+      - &hook-key
+        type: bind
         source: ./webhook
         target: /run/secrets/webhook
         read_only: true
         bind: {create_host_path: false}
+
+  run:
+    <<: *runtime
+    profiles: [run]
+    command: [run, --config, /config.toml, --out, /out]
+    stop_signal: SIGINT
+    stop_grace_period: 75s
+    volumes: [*state, *mail-config, *gmail, *out]
+
+  run-webhook:
+    <<: *runtime
+    profiles: [run-webhook]
+    command: [run, --config, /config.toml, --webhook, /webhook.toml]
+    stop_signal: SIGINT
+    stop_grace_period: 75s
+    volumes: [*state, *mail-config, *gmail, *hook-config, *hook-key]

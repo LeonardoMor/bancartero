@@ -11,13 +11,14 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from threading import Event
 from time import sleep
-from typing import TYPE_CHECKING, Never
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .webhook import Webhook
 
-from .store import PUBLISHED, ContinuityError, Store
+from .store import ContinuityError, Store, is_contention
 
 _PENDING = "FROM events LEFT JOIN published USING(event_id) WHERE published.event_id IS NULL"
 
@@ -91,13 +92,17 @@ def _batch(
     *,
     status: bool = False,
     keep_payloads: bool = False,
+    stop: Event | None = None,
+    expected_source: str | None = None,
 ) -> dict[str, int]:
     if isinstance(directory, Path):
         check_directory(database, directory)
     with Store(database, existing=True) as store:
         db = store.db
         with db:
-            if not db.execute("SELECT 1 FROM checkpoint WHERE id=1").fetchone():
+            if expected_source is not None:
+                store.checkpoint(expected_source)
+            elif not db.execute("SELECT 1 FROM checkpoint WHERE id=1").fetchone():
                 raise ContinuityError("missing checkpoint")
             if status:
                 ledger = db.execute(
@@ -105,10 +110,7 @@ def _batch(
                 ).fetchone()
                 source = _PENDING if ledger else "FROM events"
                 return {"pending": db.execute("SELECT count(*) " + source).fetchone()[0]}
-            db.execute(PUBLISHED)
-            db.execute(
-                "CREATE TABLE IF NOT EXISTS retry (event_id TEXT PRIMARY KEY, delay INTEGER NOT NULL) STRICT"
-            )
+            store.prepare_delivery()
             db.execute("PRAGMA secure_delete = ON")
             rows = db.execute(
                 "SELECT events.event_id, payload "
@@ -117,9 +119,14 @@ def _batch(
             ).fetchall()
         filtered = 0
         for key, payload in rows:
+            if stop is not None and stop.is_set():
+                return {}
             if not re.fullmatch(r"[0-9a-f]{64}", key) or json.loads(payload)["event_id"] != key:
                 raise ValueError("event ID mismatch")
             data = payload.encode() + b"\n"
+            # Shutdown may have started during decoding. Once handed off, finish the ACK.
+            if stop is not None and stop.is_set():
+                return {}
             try:
                 if isinstance(directory, Path):
                     publish(directory, key, data)
@@ -149,21 +156,43 @@ class Retry(OSError):
     """Last backoff for a pending queue item, including across restarts."""
 
 
-def follow(database: Path, target: Path | Webhook, *, keep_payloads: bool = False) -> Never:
+def follow(database: Path, target: Path | Webhook, *, keep_payloads: bool = False) -> None:
     with _publisher(database):
+        drain(database, target, keep_payloads=keep_payloads)
+
+
+def drain(
+    database: Path,
+    target: Path | Webhook,
+    *,
+    keep_payloads: bool,
+    stop: Event | None = None,
+    expected_source: str | None = None,
+) -> None:
+    wait = sleep if stop is None else stop.wait
+    delay = 5
+    while stop is None or not stop.is_set():
+        try:
+            counts = _batch(
+                database,
+                target,
+                keep_payloads=keep_payloads,
+                stop=stop,
+                expected_source=expected_source,
+            )
+            if not counts:
+                return
+        except (OSError, sqlite3.OperationalError) as error:
+            if isinstance(error, sqlite3.OperationalError) and not is_contention(error):
+                raise
+            if isinstance(error, Retry):
+                delay = error.args[0]
+            print(f"bancartero: delivery unavailable; retry in {delay}s", file=sys.stderr)
+            wait(delay)
+            delay = min(delay * 2, 300)
+            continue
         delay = 5
-        while True:
-            try:
-                counts = _batch(database, target, keep_payloads=keep_payloads)
-            except (OSError, sqlite3.OperationalError) as error:
-                if isinstance(error, Retry):
-                    delay = error.args[0]
-                print(f"bancartero: delivery unavailable; retry in {delay}s", file=sys.stderr)
-                sleep(delay)
-                delay = min(delay * 2, 300)
-                continue
-            delay = 5
-            if counts["published"] or counts.get("filtered"):
-                print(json.dumps(counts), flush=True)
-            if not counts["pending"]:
-                sleep(delay)
+        if counts["published"] or counts.get("filtered"):
+            print(json.dumps(counts), flush=True)
+        if not counts["pending"]:
+            wait(delay)

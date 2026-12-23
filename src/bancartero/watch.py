@@ -3,9 +3,9 @@
 import imaplib
 import json
 import re
-import ssl
 import sys
 from collections import Counter
+from collections.abc import Callable
 from hashlib import sha256
 from time import sleep
 from typing import Protocol
@@ -13,7 +13,7 @@ from typing import Protocol
 from .banks import discover
 from .config import Settings
 from .events import Event
-from .imap import _HEADER_LIMIT, connect
+from .imap import _HEADER_LIMIT, connect, retryable
 from .mail import MAX_BYTES
 from .parser import parse
 from .store import ContinuityError, Store
@@ -126,7 +126,13 @@ def scan(session: Mailbox, store: Store | None, previous: int, upper: int) -> Co
 
 
 def run(
-    settings: Settings, *, once: bool = False, history: tuple[int, int] | None = None
+    settings: Settings,
+    *,
+    once: bool = False,
+    history: tuple[int, int] | None = None,
+    ready: Callable[[], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
+    on_fatal: Callable[[], None] | None = None,
 ) -> None:
     if history is not None and not (
         1 <= history[0] <= history[1] <= 4294967295 and history[1] - history[0] < 500
@@ -136,7 +142,7 @@ def run(
     while True:
         password = settings.password()
         try:
-            with connect(settings.username, password, settings.mailbox) as session:
+            with connect(settings.username, password, settings.mailbox, on_fatal) as session:
                 upper = session.next_uid() - 1
                 if history is not None:
                     if history[1] > upper:
@@ -149,6 +155,9 @@ def run(
                     return
                 with Store(settings.database) as store:
                     previous = store.start(settings.source, session.validity, upper)
+                    if ready is not None:
+                        ready()
+                        ready = None
                     while True:
                         counts = scan(session, store, previous, upper)
                         if once or counts:
@@ -159,9 +168,12 @@ def run(
                         session.wait(settings.interval)
                         delay = 1
                         upper = session.next_uid() - 1
-        except ssl.SSLCertVerificationError, PermissionError:
-            raise
-        except imaplib.IMAP4.abort, OSError, EOFError:
+        except Exception as error:
+            if not retryable(error):
+                raise
+            # IDLE's DONE can fail while unwinding a shutdown interrupt.
+            if cancelled is not None and cancelled():
+                raise KeyboardInterrupt from None
             if once or history is not None:
                 raise
             print("bancartero: connection interrupted; retrying", file=sys.stderr)

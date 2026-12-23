@@ -142,13 +142,61 @@ def lifecycle(run: list[str], image: str) -> None:
                     (published.stem,)
                 ]
 
+        # Start with no checkpoint, then resume the same mailbox without re-delivering.
+        fresh = Path(tmp) / "combined"
+        fresh.mkdir(0o700)
+        for f in ("dummy", "config.toml", "purchase.mime"):
+            (fresh / f).touch(0o600)
+            (fresh / f).write_bytes((state / f).read_bytes())
+        published.unlink()
+        for sig in ("SIGINT", "SIGTERM"):
+            ready = fresh / "ready"
+            ready.unlink(missing_ok=True)
+            try:
+                output(
+                    *bound[:-1],
+                    f"type=bind,src={fresh},dst=/state",
+                    "--mount",
+                    f"type=bind,src={out},dst=/out",
+                    "-d",
+                    "--name",
+                    name,
+                    *watch[:-3],
+                    "run",
+                    *watch[-2:],
+                    "--out",
+                    "/out",
+                )
+                deadline = time.monotonic() + 60
+                while not ready.exists() or (sig == "SIGINT" and not published.exists()):
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("combined run did not reach delivery")
+                    time.sleep(0.1)
+                output("docker", "stop", "--signal", sig, "--timeout", "30", name)
+                assert output("docker", "wait", name).strip() == b"130"
+            finally:
+                output("docker", "rm", "-fv", name)
+            if sig == "SIGINT":
+                assert json.loads(published.read_bytes()) == event
+                assert published.lstat().st_mode == 0o100600
+                published.unlink()
+            assert not list(out.iterdir())
+            with closing(sqlite3.connect(fresh / "events.sqlite")) as db:
+                assert db.execute("SELECT validity, uid FROM checkpoint").fetchall() == [
+                    (99, 7)
+                ]
+                assert not db.execute("SELECT 1 FROM events").fetchone()
+                assert db.execute("SELECT event_id FROM published").fetchall() == [
+                    (published.stem,)
+                ]
+
 
 def check(image: str, arch: str) -> None:
     config = json.loads(
         output("docker", "compose", "--profile", "*", "config", "--format", "json")
     )
     services = config["services"]
-    assert set(services) == {"offline", "watch", "deliver", "webhook"}
+    assert set(services) == {"offline", "watch", "deliver", "webhook", "run", "run-webhook"}
     assert not services["offline"].get("profiles")
     assert services["deliver"]["profiles"] == ["files"]
     for name, service in services.items():
@@ -158,7 +206,17 @@ def check(image: str, arch: str) -> None:
         assert service["pull_policy"] == "never"
         mounts = {v["target"]: v for v in service.get("volumes", [])}
         assert all(not v["bind"].get("create_host_path") for v in mounts.values())
-        if name == "watch":
+        if name in {"run", "run-webhook"}:
+            hook = name == "run-webhook"
+            dest = ["--webhook", "/webhook.toml"] if hook else ["--out", "/out"]
+            assert service["command"] == ["run", "--config", "/config.toml", *dest]
+            assert service["profiles"] == [name] and service["stop_signal"] == "SIGINT"
+            inputs = {"/config.toml", "/run/secrets/gmail"}
+            if hook:
+                inputs.update({"/webhook.toml", "/run/secrets/webhook"})
+            assert set(mounts) == inputs | ({"/state"} if hook else {"/state", "/out"})
+            assert all(bool(m.get("read_only")) == (p in inputs) for p, m in mounts.items())
+        elif name == "watch":
             assert service["profiles"] == ["mail"] and service["stop_signal"] == "SIGINT"
             assert set(mounts) == {"/config.toml", "/run/secrets/gmail", "/state"}
             assert (

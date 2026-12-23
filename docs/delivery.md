@@ -1,8 +1,8 @@
 # Delivery queue
 
-`watch` commits the mailbox position and its events together in SQLite. Only `watch` needs Gmail credentials. Offline `parse` and historical dry runs never enqueue records.
+The watcher in `run` or `watch` commits the mailbox position and its events together in SQLite. Offline `parse` and historical dry runs never enqueue records.
 
-Run **one delivery worker per database**. In [Docker Compose](docker.md#optional-services), both delivery services run the `deliver` command: `deliver` writes JSON files and `webhook` sends [signed webhooks](webhooks.md). Choose one, not both. The database tracks published event IDs once for the whole queue, not separately for each destination.
+Run **one publisher per database**. In [Compose](docker.md#optional-services) `run` writes JSON files and `run-webhook` sends [signed webhooks](webhooks.md). Both initialize a new queue before starting continuous delivery equivalent to `deliver --follow`. For [separate containers](docker.md#optional-two-container-setup), finish the one-time watcher scan before starting `watch` and one standalone publisher (`deliver` or `webhook`). The database tracks published IDs once for the whole queue, not per destination.
 
 By default `deliver` processes up to 100 rows and exits. `--follow` drains batches continuously, checking every five seconds when idle. An unavailable output or failed POST stops the batch at the failed event; subsequent rows wait. The worker retries with exponential backoff (5 to 300 seconds); per-event delay is persisted, with an immediate attempt on restart. An invalid configuration, broken checkpoint or conflicting file requires operator attention. Use `--status` instead of `--follow` to count pending rows without sending anything. An exclusive lock on the state directory prevents overlapping publishers, including during backoff. Use one queue per directory.
 
@@ -15,7 +15,9 @@ By default `deliver` processes up to 100 rows and exits. `--follow` drains batch
 
 ## Run one batch
 
-Use one publisher and **one persistent output directory per database**. Create `out/` beside `state/`, outside the checkout. Both must be real, separate directories owned by the runtime UID (default 65532), mode 0700. Use trusted local Linux volumes supporting SQLite locks, hard links and file and directory `fsync`. Never give consumers the state or secrets mounts. Keep backups private: events contain plaintext financial data.
+Use an initialized database with no other publisher running. The standalone publisher does not create a mailbox checkpoint.
+
+Create **one persistent output directory per database**, `out/` beside `state/`, outside the checkout. Both must be real, separate directories owned by the runtime UID (default 65532), mode 0700. Use trusted local Linux volumes supporting SQLite locks, hard links and file and directory `fsync`. Never give consumers the state or secrets mounts. Keep backups private: events contain plaintext financial data.
 
 From the private parent directory, using the local image built in the README, for file delivery:
 

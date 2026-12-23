@@ -19,7 +19,7 @@ RAW = (
 
 class Mailbox:
     validity = 99
-    next = 8 if "--once" in sys.argv else 7
+    next = 8 if "--once" in sys.argv or Path("/state/events.sqlite").exists() else 7
 
     def next_uid(self) -> int:
         return self.next

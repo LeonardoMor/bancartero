@@ -1,8 +1,14 @@
 import imaplib
 import json
+import signal
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
+from threading import Event, Thread
 from types import TracebackType
 from typing import Self
+from unittest.mock import Mock
 
 import pytest
 
@@ -90,6 +96,426 @@ def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Fake, Settin
     return server, settings
 
 
+@pytest.fixture
+def queued(setup: tuple[Fake, Settings], tmp_path: Path) -> tuple[Fake, Settings]:
+    from bancartero import watch
+
+    server, settings = setup
+    settings = replace(settings, database=tmp_path / "state" / "events.sqlite")
+    watch.run(settings, once=True)
+    server.mail[2] = RAW
+    watch.run(settings, once=True)
+    return server, settings
+
+
+@pytest.mark.parametrize("offline", [False, True])
+def test_combined_drain_during_reconnect(
+    queued: tuple[Fake, Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    offline: bool,
+) -> None:
+    from time import monotonic, sleep
+
+    from bancartero import delivery, imap, service, watch
+    from bancartero.store import Store
+
+    server, settings = queued
+    out = tmp_path / "out"
+    out.mkdir(mode=0o700)
+    server.mail[3] = RAW
+    server.disconnect = True
+
+    factory = Mock()
+    monkeypatch.setattr(imaplib, "IMAP4_SSL", factory)
+    monkeypatch.setattr(watch, "connect", imap.connect)
+    if offline:
+        with Store(settings.database) as store, store.db:
+            store.db.execute("UPDATE checkpoint SET validity=4294967295, uid=4294967295")
+        factory.side_effect = OSError
+    else:
+        factory.return_value.login.return_value = ("OK", [])
+        monkeypatch.setattr(imap, "Session", Mock(return_value=server))
+
+    def disconnected(delay: int) -> None:
+        deadline = monotonic() + 3
+        while not list(out.glob("*.json")):
+            assert monotonic() < deadline
+            sleep(0.01)
+        with pytest.raises(BlockingIOError):
+            delivery.deliver(settings.database, out)
+        raise KeyboardInterrupt
+
+    backoff = Mock(side_effect=disconnected)
+    monkeypatch.setattr(watch, "sleep", backoff)
+    with pytest.raises(KeyboardInterrupt):
+        service.serve(settings, out)
+    backoff.assert_called_once_with(1)
+    assert delivery.deliver(settings.database, out) == {"published": 0, "pending": 0}
+    assert len(list(out.glob("*.json"))) == 1
+
+
+def test_combined_commits_preview_ledger_before_starting(
+    queued: tuple[Fake, Settings], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from bancartero import service, watch
+    from bancartero.store import Store
+
+    _, settings = queued
+    out = tmp_path / "out"
+    out.mkdir(mode=0o700)
+    with Store(settings.database) as store, store.db:
+        store.db.execute("DROP TABLE published")
+
+    class Publisher(Thread):
+        def start(self) -> None:
+            with Store(settings.database, existing=True) as check:
+                assert check.db.execute("SELECT event_id FROM published").fetchall() == []
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(service, "Thread", Publisher)
+    monkeypatch.setattr(watch, "connect", lambda *_: pytest.fail("IMAP before publisher"))
+    with pytest.raises(KeyboardInterrupt):
+        service.serve(settings, out)
+
+
+def test_combined_rejects_wrong_source_before_publishing(
+    queued: tuple[Fake, Settings], tmp_path: Path
+) -> None:
+    from bancartero import service
+    from bancartero.store import ContinuityError
+
+    _, settings = queued
+    out = tmp_path / "out"
+    out.mkdir(mode=0o700)
+    with pytest.raises(ContinuityError):
+        service.serve(replace(settings, mailbox="other"), out)
+    assert not list(out.iterdir())
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "ALTER TABLE checkpoint DROP COLUMN validity; ALTER TABLE checkpoint DROP COLUMN uid",
+        "UPDATE checkpoint SET validity=0",
+        "DROP TABLE published; UPDATE checkpoint SET validity=0",
+        "UPDATE checkpoint SET validity=4294967296",
+        "UPDATE checkpoint SET validity='99'",
+        "UPDATE checkpoint SET uid=-1",
+        "UPDATE checkpoint SET uid=4294967296",
+        "UPDATE checkpoint SET uid=2.5",
+        "INSERT INTO checkpoint SELECT * FROM checkpoint",
+        "DROP TABLE events",
+        "ALTER TABLE events DROP COLUMN payload",
+        "ALTER TABLE published ADD COLUMN extra TEXT",
+        "CREATE TABLE retry (renamed TEXT PRIMARY KEY, delay INTEGER NOT NULL) STRICT",
+    ],
+)
+def test_combined_rejects_broken_state_before_starting(
+    queued: tuple[Fake, Settings], monkeypatch: pytest.MonkeyPatch, tmp_path: Path, damage: str
+) -> None:
+    from bancartero import service, watch
+    from bancartero.store import ContinuityError, Store
+
+    _, settings = queued
+    out = tmp_path / "out"
+    out.mkdir(mode=0o700)
+    with Store(settings.database) as store, store.db:
+        store.db.executescript("""
+            ALTER TABLE checkpoint RENAME TO prior;
+            CREATE TABLE checkpoint (id, source, validity, uid);
+            INSERT INTO checkpoint SELECT * FROM prior;
+            DROP TABLE prior;
+        """)
+        store.db.executescript(damage)
+    before = settings.database.read_bytes()
+
+    class Publisher(Thread):
+        def start(self) -> None:
+            pytest.fail("publisher started with broken state")
+
+    monkeypatch.setattr(service, "Thread", Publisher)
+    monkeypatch.setattr(watch, "connect", lambda *_: pytest.fail("attempted IMAP"))
+    with pytest.raises(ContinuityError):
+        service.serve(settings, out)
+    assert settings.database.read_bytes() == before and not list(out.iterdir())
+
+
+@contextmanager
+def inherited_signals() -> Iterator[None]:
+    def unexpected(*args: object) -> None:
+        pytest.fail("inherited SIGTERM handler called")
+
+    previous_int = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    previous_term = signal.signal(signal.SIGTERM, unexpected)
+    try:
+        yield
+        assert signal.getsignal(signal.SIGINT) == signal.SIG_IGN
+        assert signal.getsignal(signal.SIGTERM) is unexpected
+    finally:
+        signal.signal(signal.SIGINT, previous_int)
+        signal.signal(signal.SIGTERM, previous_term)
+
+
+@pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGTERM])
+def test_combined_interrupt_during_preflight(
+    queued: tuple[Fake, Settings], monkeypatch: pytest.MonkeyPatch, tmp_path: Path, signum: int
+) -> None:
+    from bancartero import service
+
+    _, settings = queued
+
+    def interrupt(self: Settings) -> str:
+        signal.raise_signal(signum)
+        pytest.fail("startup interrupt lost")
+
+    monkeypatch.setattr(Settings, "password", interrupt)
+    with inherited_signals(), pytest.raises(KeyboardInterrupt):
+        service.serve(settings, tmp_path / "out")
+
+
+def test_combined_rechecks_source_after_database_replacement(
+    queued: tuple[Fake, Settings], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from bancartero import delivery, service, watch
+    from bancartero.store import Store
+
+    server, settings = queued
+    replacement = settings.database.rename(tmp_path / "other.sqlite")
+    settings = replace(settings, mailbox="other")
+    with Store(settings.database) as store:
+        store.start(settings.source, server.validity, 0)
+    out = tmp_path / "out"
+    out.mkdir(mode=0o700)
+
+    class SwapAfterEmptyBatch(Event):
+        def wait(self, timeout: float | None = None) -> bool:
+            replacement.replace(settings.database)
+            return False
+
+    publish = Mock(side_effect=ValueError)
+    monkeypatch.setattr(delivery, "publish", publish)
+    monkeypatch.setattr(service, "Event", SwapAfterEmptyBatch)
+    monkeypatch.setattr(watch, "run", lambda *args, **kwargs: Event().wait(3))
+    with inherited_signals(), pytest.raises(RuntimeError, match="publisher stopped"):
+        service.serve(settings, out)
+    assert not replacement.exists()
+    publish.assert_not_called()
+    assert delivery.deliver(settings.database, out, status=True) == {"pending": 1}
+
+
+@pytest.mark.parametrize("cleanup_error", [None, ValueError, imaplib.IMAP4.abort])
+def test_combined_fatal_delivery_interrupts_idle_watcher(
+    queued: tuple[Fake, Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    cleanup_error: type[Exception] | None,
+) -> None:
+    from urllib.parse import urlsplit
+
+    from bancartero import service, watch
+    from bancartero.webhook import Webhook
+
+    server, settings = queued
+    idle = Event()
+    saw_idle = interrupted = False
+
+    def wait(seconds: int) -> None:
+        nonlocal interrupted
+        try:
+            idle.set()
+            Event().wait(3)
+        except KeyboardInterrupt:
+            signal.raise_signal(signal.SIGTERM)  # Already unwinding, before serve() joins.
+            interrupted = True
+            if cleanup_error:
+                raise cleanup_error("watcher cleanup failed") from None
+            raise
+        pytest.fail("publisher did not interrupt IDLE")
+
+    def fail(self: Webhook, event_id: str, data: bytes) -> bool:
+        nonlocal saw_idle
+        saw_idle = idle.wait(2)
+        raise ValueError("private failure")
+
+    monkeypatch.setattr(server, "wait", wait)
+    monkeypatch.setattr(Webhook, "send", fail)
+    monkeypatch.setattr(watch, "sleep", lambda _: pytest.fail("retried after interrupt"))
+    target = Webhook(urlsplit("https://example.invalid"), b"x" * 32, 1, frozenset())
+    expected = (
+        pytest.raises(ValueError, match="watcher cleanup failed")
+        if cleanup_error is ValueError
+        else pytest.raises(RuntimeError, match="^publisher stopped$")
+    )
+    with inherited_signals(), expected:
+        service.serve(settings, target)
+    assert saw_idle and interrupted
+
+
+@pytest.mark.parametrize("phase", ["handoff", "decode", "logout"])
+def test_combined_stops_between_handoffs_during_cleanup(
+    queued: tuple[Fake, Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    phase: str,
+) -> None:
+    from bancartero import delivery, imap, service, watch
+    from bancartero.store import ContinuityError, Store
+
+    server, settings = queued
+    server.mail[3] = RAW
+    watch.run(settings, once=True)
+    with Store(settings.database) as store:
+        (first,), (second,) = store.db.execute("SELECT event_id FROM events ORDER BY rowid")
+    out = tmp_path / "out"
+    out.mkdir(mode=0o700)
+    publishing, release, finished = Event(), Event(), Event()
+    publish = delivery.publish
+
+    class BatchStore(Store):
+        def __exit__(self, *args: object) -> None:
+            super().__exit__(*args)
+            finished.set()
+
+    def in_flight(directory: Path, event_id: str, data: bytes) -> None:
+        publishing.set()
+        if release.wait(3):
+            publish(directory, event_id, data)
+
+    def prepare(payload: str) -> object:
+        item = json.loads(payload)
+        if item["event_id"] == second:
+            publishing.set()
+            release.wait(3)
+        return item
+
+    def cleanup() -> None:
+        release.set()
+        assert finished.wait(2)  # DONE or LOGOUT still outstanding when the batch ends.
+
+    def wait(seconds: int) -> None:
+        assert publishing.wait(2)
+        try:
+            signal.raise_signal(signal.SIGTERM)
+        except KeyboardInterrupt:
+            cleanup()
+            raise imaplib.IMAP4.abort from None
+        pytest.fail("watcher did not stop")
+
+    def login(username: str, password: str) -> tuple[str, list[bytes]]:
+        assert publishing.wait(2)
+        return "OK", []
+
+    if phase == "logout":
+        client = Mock()
+        client.login.side_effect = login
+        client.select.return_value = ("OK", [b"3"])
+        client.response.return_value = ("OK", [b"100"])  # Changed UIDVALIDITY.
+        client.logout.side_effect = cleanup
+        monkeypatch.setattr(imaplib, "IMAP4_SSL", Mock(return_value=client))
+        monkeypatch.setattr(watch, "connect", imap.connect)
+    else:
+        monkeypatch.setattr(server, "wait", wait)
+    monkeypatch.setattr(watch, "sleep", lambda _: pytest.fail("retried after interrupt"))
+    monkeypatch.setattr(delivery, "Store", BatchStore)
+    if phase == "decode":
+        decoder = Mock(wraps=json)
+        decoder.loads.side_effect = prepare
+        monkeypatch.setattr(delivery, "json", decoder)
+    else:
+        monkeypatch.setattr(delivery, "publish", in_flight)
+    error = ContinuityError if phase == "logout" else KeyboardInterrupt
+    with inherited_signals(), pytest.raises(error):
+        service.serve(settings, out)
+    assert list(out.iterdir()) == [out / f"{first}.json"]
+    with Store(settings.database) as store:
+        assert store.db.execute("SELECT event_id FROM published").fetchall() == [(first,)]
+        assert store.db.execute("SELECT event_id FROM events").fetchall() == [(second,)]
+
+
+@pytest.mark.parametrize(
+    "first, second", [(signal.SIGINT, signal.SIGTERM), (signal.SIGTERM, signal.SIGINT)]
+)
+@pytest.mark.parametrize("fail_during_join", [False, True])
+def test_combined_holds_lock_during_interrupted_shutdown(
+    queued: tuple[Fake, Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    first: int,
+    second: int,
+    fail_during_join: bool,
+) -> None:
+    from bancartero import delivery, service
+
+    server, settings = queued
+    out = tmp_path / "out"
+    out.mkdir(mode=0o700)
+    publishing = Event()
+    release = Event()
+    publish = delivery.publish
+
+    def in_flight(directory: Path, event_id: str, data: bytes) -> None:
+        publishing.set()
+        if release.wait(3):
+            if fail_during_join:
+                raise ValueError("private failure")
+            publish(directory, event_id, data)
+
+    def wait(seconds: int) -> None:
+        assert publishing.wait(2)
+        signal.raise_signal(first)
+        pytest.fail("watcher did not stop")
+
+    class Publisher(Thread):
+        def join(self, timeout: float | None = None) -> None:
+            try:
+                signal.raise_signal(second)
+                with pytest.raises(BlockingIOError):
+                    delivery.deliver(settings.database, out)
+            except KeyboardInterrupt:
+                pytest.fail("second interrupt aborted publisher join")
+            finally:
+                release.set()
+                super().join(timeout)
+
+    monkeypatch.setattr(server, "wait", wait)
+    monkeypatch.setattr(delivery, "publish", in_flight)
+    monkeypatch.setattr(service, "Thread", Publisher)
+    with inherited_signals(), pytest.raises((KeyboardInterrupt, RuntimeError)) as caught:
+        service.serve(settings, out)
+    if fail_during_join:
+        assert isinstance(caught.value, RuntimeError)
+        assert str(caught.value) == "publisher stopped"
+        assert delivery.deliver(settings.database, out, status=True) == {"pending": 1}
+        return
+    assert isinstance(caught.value, KeyboardInterrupt)
+    assert len(list(out.glob("*.json"))) == 1
+    assert delivery.deliver(settings.database, out) == {"published": 0, "pending": 0}
+
+
+def test_combined_defers_interrupt_until_publisher_started(
+    queued: tuple[Fake, Settings], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from bancartero import service
+
+    server, settings = queued
+    out = tmp_path / "out"
+    out.mkdir(mode=0o700)
+    started = False
+
+    class Publisher(Thread):
+        def start(self) -> None:
+            nonlocal started
+            signal.raise_signal(signal.SIGINT)
+            super().start()
+            started = True
+
+    monkeypatch.setattr(service, "Thread", Publisher)
+    monkeypatch.setattr(server, "wait", lambda _: pytest.fail("startup interrupt lost"))
+    with inherited_signals(), pytest.raises(KeyboardInterrupt):
+        service.serve(settings, out)
+    assert started
+
+
 def test_restart_and_filters(
     setup: tuple[Fake, Settings], capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -160,7 +586,7 @@ def test_initial_failure_does_not_create_state(
 
     _, settings = setup
 
-    def rejected(*args: str) -> None:
+    def rejected(*args: object) -> None:
         raise ValueError("access denied")
 
     monkeypatch.setattr(watch, "connect", rejected)

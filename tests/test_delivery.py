@@ -1,16 +1,18 @@
 import errno
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from jsonschema import Draft202012Validator
 
 from bancartero.parser import parse
 from bancartero.schema import schema
-from bancartero.store import Store
+from bancartero.store import ContinuityError, Store
 
 
 @pytest.fixture
@@ -209,6 +211,45 @@ def test_follow_retry(paths: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch)
     assert len(list(out.iterdir())) == 1
 
 
+def test_follow_stops_on_schema_error(
+    paths: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bancartero import delivery
+
+    db, out = paths
+    with Store(db) as store, store.db:
+        store.db.execute("ALTER TABLE events DROP COLUMN payload")
+    monkeypatch.setattr(delivery, "sleep", lambda _: pytest.fail("retried broken schema"))
+    with pytest.raises(sqlite3.OperationalError):
+        delivery.follow(db, out)
+    assert not list(out.iterdir())
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_drain_retries_database_contention(
+    paths: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, shared: bool
+) -> None:
+    from bancartero import delivery
+
+    db, out = paths
+    connect = sqlite3.connect
+
+    def open_db(path: Path, *, autocommit: bool) -> sqlite3.Connection:
+        uri = path.as_uri() + ("?cache=shared" if shared else "")
+        return connect(uri, uri=True, timeout=0, autocommit=autocommit)
+
+    wait = Mock(side_effect=KeyboardInterrupt)
+    monkeypatch.setattr(sqlite3, "connect", open_db)
+    monkeypatch.setattr(delivery, "sleep", wait)
+    with Store(db) as writer:
+        # Shared cache locks the checkpoint read; otherwise the ledger upgrade is busy.
+        writer.db.execute("UPDATE checkpoint SET uid=uid")
+        with pytest.raises(KeyboardInterrupt):
+            delivery.drain(db, out, keep_payloads=False, expected_source="synthetic")
+    wait.assert_called_once_with(5)
+    assert not list(out.iterdir())
+
+
 def test_webhook_cli(paths: tuple[Path, Path]) -> None:
     db, out = paths
     assert cli(db, out, "--webhook", "unused").returncode == 2
@@ -241,6 +282,28 @@ def test_retry_survives_restart(
     assert delivery.deliver(db, out)["published"] == 1
     with Store(db) as store:
         assert store.db.execute("SELECT count(*) FROM retry").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "CREATE TABLE retry (renamed TEXT PRIMARY KEY, delay INTEGER NOT NULL) STRICT",
+        "CREATE TABLE retry (delay INTEGER NOT NULL, event_id TEXT PRIMARY KEY) STRICT",
+        "CREATE TABLE retry (event_id TEXT, delay INTEGER NOT NULL) STRICT",
+        "DROP TABLE published; CREATE TABLE published (event_id TEXT) STRICT",
+    ],
+)
+def test_invalid_ledger_prevents_handoff(paths: tuple[Path, Path], damage: str) -> None:
+    from bancartero.delivery import deliver
+
+    db, out = paths
+    with Store(db) as store, store.db:
+        store.db.executescript(damage)
+    before = db.read_bytes()
+    assert deliver(db, out, status=True) == {"pending": 1}
+    with pytest.raises(ContinuityError):
+        deliver(db, out)
+    assert not list(out.iterdir()) and db.read_bytes() == before
 
 
 def test_ack_rollback(paths: tuple[Path, Path]) -> None:

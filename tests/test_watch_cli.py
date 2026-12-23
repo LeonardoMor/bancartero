@@ -19,6 +19,21 @@ def invoke(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def test_run_requires_one_destination_and_the_watcher_database(tmp_path: Path) -> None:
+    help_text = invoke("run", "--help")
+    assert help_text.returncode == 0 and "--keep-payloads" in help_text.stdout
+    for options in ((), ("--out", "x", "--webhook", "y"), ("--out", "x", "--database", "y")):
+        assert invoke("run", "--config", "missing", *options).returncode == 2
+    failed = invoke(
+        "run",
+        "--config",
+        str(tmp_path / "private.toml"),
+        "--webhook",
+        str(tmp_path / "webhook.toml"),
+    )
+    assert failed.returncode == 1 and not failed.stdout and "private" not in failed.stderr
+
+
 def test_help() -> None:
     result = invoke("watch", "--help")
     assert result.returncode == 0 and "--uids" in result.stdout

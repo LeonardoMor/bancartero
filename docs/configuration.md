@@ -8,6 +8,10 @@
 - `schema`: print the offline JSON Schema; `schema --watch` prints the delivered event schema.
 - `parse`: read one RFC email from stdin, emit zero or more unverified JSON lines to stdout. Never feed that output to automatic posting. Disable container logging for sensitive stdin/stdout workflows.
 
+## Combined: `run --config /config.toml`
+
+Choose `--out /out` (Compose service `run`) or `--webhook /webhook.toml` (`run-webhook`). Both services use the `run` command, initialize the configured database on first use and accept `--keep-payloads`. Mount the Gmail inputs, state and one destination. For `--once`, dry runs or `--status` use the standalone commands below.
+
 ## Gmail: `watch --config /config.toml`
 
 - `username` (required): Gmail login address.
@@ -20,8 +24,10 @@ Gmail TLS endpoint and authentication policy are fixed. Default first run starts
 
 ## Publisher: `deliver --database /state/events.sqlite`
 
-Choose exactly one: `--out /out` for files, or `--webhook /webhook.toml` for [URL, HMAC secret file, timeout and status filters](webhooks.md). The watcher never reads webhook settings. Add `--status` for pending count or `--follow` for a continuous worker; omit both for one batch. Add `--keep-payloads` to opt into retaining newly finalized payloads in SQLite. See [retention and retries](delivery.md). To change Compose flags, override the selected service’s complete `command` list.
+The standalone publisher requires a checkpoint created by the watcher. For separate containers, [initialize the database before starting the pair](docker.md#optional-two-container-setup).
+
+Choose exactly one: `--out /out` for files, or `--webhook /webhook.toml` for [URL, HMAC secret file, timeout and status filters](webhooks.md). The standalone watcher never reads webhook settings. Add `--status` for pending count or `--follow` for a continuous worker; omit both for one batch. Add `--keep-payloads` to opt into retaining newly finalized payloads in SQLite. See [retention and retries](delivery.md). To change Compose flags, override the selected service’s complete `command` list.
 
 ## Host settings
 
-`BANCARTERO_IMAGE` selects the image; default `ghcr.io/leonardomor/bancartero:0.1.1`. Pull explicitly and pin the digest in production. `BANCARTERO_COMPOSE` is optional for the [host wrapper](docker.md#optional-host-command) only. Neither variable contains secrets. Secret files must be regular, owned by the runtime UID and mode 0400 or 0600; private state and output directories must each be mode 0700.
+`BANCARTERO_IMAGE` selects the image; default `ghcr.io/leonardomor/bancartero:0.2.0`. Pull explicitly and pin the digest in production. `BANCARTERO_COMPOSE` is optional for the [host wrapper](docker.md#optional-host-command) only. Neither variable contains secrets. Secret files must be regular, owned by the runtime UID and mode 0400 or 0600; private state and output directories must each be mode 0700.

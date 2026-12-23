@@ -1,6 +1,6 @@
 # Read-only Gmail watcher
 
-`parse`, `schema` and `banks` remain offline. Only `watch` opens an IMAP connection. It does not send email, contact banks, forward events or write to a budget. There is no inbound listener. Authorize the mailbox separately from image installation.
+`parse`, `schema` and `banks` remain offline. Only `watch` and `run` open IMAP connections. The standalone watcher queues events without forwarding them. `run` adds a publisher. Neither sends email, contacts banks or writes to a budget. There is no inbound listener. Authorize the mailbox separately from image installation.
 
 ## Setup
 
@@ -8,7 +8,7 @@ Build the image as in the README. Start with [config.example.toml](../config.exa
 
 Prepare a private directory outside the checkout with `config.toml`, `gmail` and an empty `state/`. The image runs as UID/GID 65532; account for user namespace mapping. Mount a regular file containing just the app password (no grouping spaces, optional final LF), owned by the runtime user, mode 0400 or 0600. Give that user exclusive access to `state/` (0700). Protect the volume and backups: SQLite stores plaintext financial information. Do not share one database across watchers.
 
-From this private directory, **only after approval**, run:
+For one container with delivery, follow the [combined setup](docker.md#optional-services) instead. For two containers, [initialize the checkpoint first](docker.md#optional-two-container-setup). To **watch without delivery** using the local test image, run from this private directory only after approval:
 
 ```sh
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
@@ -24,6 +24,19 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 - `interval` (5–1500 seconds) defaults to 1500 seconds (25 minutes), leaving a safety margin below the 29 minutes recommended by RFC 2177. With IDLE, a notification wakes the watcher immediately. The interval limits how long it waits before checking for missed changes and renewing IDLE. Without IDLE, the watcher polls at that interval instead.
 - A notification does not identify a message. If `UIDNEXT` has not advanced since the last completed scan, the watcher fetches no messages. Only status totals go to stdout; these describe observations, not distinct financial operations.
 
+## Matching a Gmail message to a watcher event
+
+For a separately authorized review, use the same mailbox in read-only mode. Fetch `X-GM-MSGID` (not `Message-ID`, thread ID or IMAP UID). For each candidate row, compute the following with ASCII decimal integers, lowercase hex, a single NUL byte and no newline:
+
+```python
+from hashlib import sha256
+
+message_key = sha256(f"gmail:{gmail_message_id}".encode("ascii")).hexdigest()
+event_id = sha256(f"{message_key}\0{row_index}".encode("ascii")).hexdigest()
+```
+
+`row_index` starts at zero in the original message's event order, including ignored and review rows. Compare the **entire** event ID with the stored receipt. Require exactly one match and recheck UIDVALIDITY and the UID's Gmail ID before `BODY.PEEK`. Never substitute a nearby timestamp, subject, amount, ID prefix or the offline `parse` ID. A match identifies the source, not the trustworthiness, settlement or uniqueness of a transaction. Keep identifiers and message contents private.
+
 ## Safety and recovery
 
 Use only a mailbox whose receiving service and all writers you trust. Receiver-added authentication evidence is not independent cryptographic verification. In particular, a party able to import arbitrary messages into the mailbox may forge an entire delivery trace. Sender authentication is not proof of an authorized transaction, ownership, amount, settlement or parser accuracy. Do not book based on sender trust alone.
@@ -38,4 +51,4 @@ Gmail’s SPF explanation must match `smtp.mailfrom` whether the address is quot
 
 SQLite `checkpoint` holds a source fingerprint, UIDVALIDITY and last scanned UID. `events(event_id, payload)` holds one normalized JSON record per message row. A transaction advances the checkpoint and inserts the rows together. The watcher never overwrites an existing ID. Updating a parser does not reprocess old rows. Login and mailbox rejection stop the process; interrupted connections retry with capped backoff. A persistent malformed response can stall scanning; investigate repeated reconnects rather than skipping data.
 
-If SQLite sidecars survive without their database, the checkpoint is incomplete, or the source or UIDVALIDITY changes, stop and preserve the original state. Check the account and mailbox, compare a bounded dry run against trusted records, then reconcile missing items manually before starting a deliberately new baseline in a separate directory. Never delete state as an automatic recovery step. The watcher never expires pending events. Run [delivery](delivery.md) separately to drain the queue; it deletes newly acknowledged payloads by default.
+If SQLite sidecars survive without their database, the checkpoint is incomplete, or the source or UIDVALIDITY changes, stop and preserve the original state. Check the account and mailbox, compare a bounded dry run against trusted records, then reconcile missing items manually before starting a deliberately new baseline in a separate directory. Never delete state as an automatic recovery step. The watcher never expires pending events. Use `run` or a separate [publisher](delivery.md) to drain the queue. Both delete newly acknowledged payloads by default.

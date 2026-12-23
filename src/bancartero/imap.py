@@ -4,7 +4,7 @@ import imaplib
 import re
 import ssl
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from imaplib import IMAP4
 
@@ -135,8 +135,16 @@ def logout(client: IMAP4) -> None:
             client.shutdown()
 
 
+def retryable(error: BaseException) -> bool:
+    return isinstance(error, (IMAP4.error, OSError, EOFError)) and not isinstance(
+        error, (ssl.SSLCertVerificationError, PermissionError)
+    )
+
+
 @contextmanager
-def connect(username: str, password: str, mailbox: str) -> Iterator[Session]:
+def connect(
+    username: str, password: str, mailbox: str, on_fatal: Callable[[], None] | None = None
+) -> Iterator[Session]:
     try:
         client = imaplib.IMAP4_SSL(
             "imap.gmail.com", 993, ssl_context=ssl.create_default_context(), timeout=30
@@ -151,6 +159,11 @@ def connect(username: str, password: str, mailbox: str) -> Iterator[Session]:
             if status != "OK":
                 raise ValueError("login rejected")
             yield Session(client, mailbox)
+        except BaseException as error:
+            # LOGOUT can block even after a fatal login or watcher error.
+            if on_fatal is not None and not retryable(error):
+                on_fatal()
+            raise
         finally:
             logout(client)
     except IMAP4.error:

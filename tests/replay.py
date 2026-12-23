@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager, redirect_stdout, suppress
 from dataclasses import dataclass, field, replace
@@ -211,7 +211,9 @@ def replay(
         server, client = contexts(tmp)
 
         @contextmanager
-        def connect(user: str, password: str, mailbox: str) -> Iterator[Session]:
+        def connect(
+            user: str, password: str, mailbox: str, on_fatal: Callable[[], None] | None = None
+        ) -> Iterator[Session]:
             box.connections += 1
             if box.connections > 3:
                 raise ValueError("replay retry limit")
