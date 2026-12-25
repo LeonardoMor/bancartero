@@ -2,7 +2,46 @@
 
 Turn Costa Rican bank notification emails into structured transaction events, without giving an automation tool your mailbox or bank login.
 
-Bancartero (*banco* + *cartero*) recognizes [selected notices](docs/formats.md) from BAC Credomatic, Banco Nacional, Banco de Costa Rica, Banco Popular, Davivienda, MultiMoney, Promerica and Wink. No mode makes bookings or requires an AI model.
+Bancartero runs in Docker. It delivers JSON files or signed webhooks. It never books transactions or requires an AI model.
+
+## What arrives in Gmail
+
+![BAC purchase notification: CRC 12,450.00 at Example Market](docs/gmail.png)
+
+*Gmail view recreated from a [fictional email](tests/fixtures/bac/purchase.mime).*
+
+## What Bancartero returns
+
+```json
+{
+  "amount": "12450.00",
+  "amount_raw": "12,450.00",
+  "bank": "BAC",
+  "currency": "CRC",
+  "direction": "debit",
+  "event_id": "a4606fb0aff139f7fe880a4ac7a989b52682dd36aad38928602b2c5d31d970fa",
+  "instrument_last4": "0000",
+  "kind": "card_purchase",
+  "merchant": "Example Market",
+  "occurred_at": "2026-10-14T17:22:00-06:00",
+  "reference": "00012345",
+  "schema_version": 1,
+  "status": "parsed",
+  "template": "bac.card.v1",
+  "trust": "unverified"
+}
+```
+
+[Run this example](#try-a-synthetic-notice) with Docker. This is the complete `parse` output, formatted for readability. Offline parsing can't authenticate the sender, so `trust` is `unverified`.
+
+## Examples
+
+- [Bank parser](examples/demo/) — add a bank with two notification formats.
+- [Hermes](examples/hermes/) — categorize a purchase and send a notification.
+- [Webhook](examples/webhook/) — verify a signed POST before reading its JSON.
+- [YNAB](examples/ynab/) — preview a transaction without submitting it.
+
+The [sample event](examples/purchase.json) comes from a simulated watcher, so it has a verified sender and a mailbox-based ID. Run the examples with [uv](#development) from the repository root.
 
 ## Run with Docker
 
@@ -44,6 +83,8 @@ Expect a `parsed` event for `Example Market`, `12450.00` CRC. Each output line i
 Exit `0` means the message was processed, including review outcomes. An unknown address on a registered bank domain produces an unverified `unknown_sender` review, never a transaction. Unrelated domains produce no events. Exit `1` means the message was invalid or unsupported; `2` indicates bad arguments. Size limit: 1 MiB. Keep stdout private: it may contain financial details.
 
 ## Bank modules
+
+Bancartero (*banco* + *cartero*) recognizes [selected notices](docs/formats.md) from BAC Credomatic, Banco Nacional, Banco de Costa Rica, Banco Popular, Davivienda, MultiMoney, Promerica and Wink.
 
 Run `docker run --rm --network none --read-only bancartero:test banks` to list the templates bundled in your image. See [Contributing a parser](CONTRIBUTING.md) for a working two-template example. Adding a bank means adding a package and rebuilding the image, not installing code from email or a plugin server.
 

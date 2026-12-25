@@ -27,7 +27,7 @@ Authorize mailbox access and review the [handoff contract](delivery.md) first. O
 
 Choose **one** service per database:
 
-- **JSON files:** Create persistent `out/` and run `docker compose up -d run`. Give consumers access only to `out/`. Rescan on startup and periodically even with file notifications. Example: [Hermes](../examples/hermes/README.md).
+- **JSON files:** Create persistent `out/` and run `docker compose up -d run`. Give consumers access only to `out/`. Rescan on startup and periodically even with file notifications. Example: [Hermes](../examples/hermes/inbox.md).
 - **Signed webhooks:** Prepare `webhook.toml` and the `webhook` key file and run `docker compose up -d run-webhook`. See [signed POST](webhooks.md).
 
 Check `docker compose ps -a`. The container runs `run --config /config.toml` with one destination. Its two threads watch Gmail and deliver queued events using separate SQLite connections. They retry independently. A fatal error stops the service. The example has no automatic restart policy.

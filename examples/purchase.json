@@ -1,0 +1,17 @@
+{
+  "amount": "12450.00",
+  "amount_raw": "12,450.00",
+  "bank": "BAC",
+  "currency": "CRC",
+  "direction": "debit",
+  "event_id": "2ac30cba739a6937a8952328cbcc11503b2341359ea90904ce73dd4e12a4ae2d",
+  "instrument_last4": "0000",
+  "kind": "card_purchase",
+  "merchant": "Example Market",
+  "occurred_at": "2026-10-14T17:22:00-06:00",
+  "reference": "00012345",
+  "schema_version": 1,
+  "status": "parsed",
+  "template": "bac.card.v1",
+  "trust": "verified"
+}
