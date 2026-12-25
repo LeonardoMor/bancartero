@@ -1,4 +1,4 @@
-# Docker Compose y cómo volver a una versión anterior
+# Docker Compose
 
 [English](docker.md) · **Español**
 
@@ -38,7 +38,7 @@ Comprueba el estado con `docker compose ps -a`. El contenedor ejecuta `run --con
 
 Detén el servicio con `docker compose stop run` o `docker compose stop run-webhook`. Al recibir SIGINT o SIGTERM, es normal que el proceso termine con el código 130. Deja tiempo para que termine la entrega en curso y se cierre la sesión IMAP. Si el receptor es lento o los tiempos de espera del webhook son largos, aumenta el valor de `stop_grace_period` del ejemplo (75 segundos). El tiempo de espera del socket no limita la duración total de la solicitud. Si Docker fuerza la terminación del proceso antes de que este registre la confirmación de recepción, el receptor podría recibir el mismo evento otra vez.
 
-**Si usas dos contenedores y quieres pasar a uno:** Detén el publicador y el monitor anteriores antes de iniciar el servicio combinado. Conserva el mismo buzón, el directorio `state/`, el destino y la configuración de retención. No necesitas convertir la base de datos ni volver a revisar los correos anteriores. Consulta la cola con `docker compose run --rm -T deliver deliver --database /state/events.sqlite --out /out --status` (para webhooks, usa `webhook deliver --database /state/events.sqlite --webhook /webhook.toml --status` después de `-T`). Nunca ejecutes dos monitores ni dos publicadores que compartan el mismo estado.
+Ejecuta un solo monitor y un solo publicador por base de datos. Para contar los eventos pendientes sin publicarlos, usa el [comando de estado de la CLI](cli.es.md).
 
 <a name="optional-two-container-setup"></a>
 
@@ -67,19 +67,19 @@ Verifica con `docker compose ps -a` que ambos servicios estén en ejecución. Lo
 
 Descargar la imagen no instala ningún comando en el equipo anfitrión. Consulta la [guía de la CLI](cli.es.md) para instalar el comando solo para tu usuario o definir un alias. Para instalarlo en todo el sistema desde una copia de confianza del repositorio, usa `sudo install -m 0755 scripts/bancartero /usr/local/bin/bancartero`. Ejecuta el script con un usuario autorizado para usar Docker, no con `sudo`.
 
-<a name="upgrade-and-recovery"></a>
+<a name="backup-and-recovery"></a>
 
-## Actualización y recuperación
+## Copias de seguridad y recuperación
 
-Detén el servicio combinado o, si usas servicios independientes, detén primero el publicador y luego el monitor. Pausa los consumidores y confirma que ningún proceso esté usando los volúmenes. Anota el ID exacto de la imagen, la versión de la configuración y el punto de control del consumidor. Antes de migrar, haz una copia de seguridad conjunta del directorio de estado **completo** (incluidos todos los archivos auxiliares de SQLite), la salida y el estado del consumidor. Conserva los permisos y los propietarios, cifra las copias de seguridad y comprueba que puedas restaurarlas en directorios privados separados. Mantén la imagen anterior disponible en el equipo local. No migres la única copia que tengas.
+Detén el servicio y pausa los consumidores. Haz una copia de seguridad conjunta del directorio `state/` completo (incluidos los archivos auxiliares de SQLite), la salida y el estado del consumidor. Conserva los propietarios y permisos, cifra la copia y prueba la restauración en directorios privados separados.
 
-Para volver a la versión anterior, detén de nuevo todos los procesos que escriben datos. Guarda por separado el estado que quedó tras el fallo. Usa la imagen y la configuración compatibles de la versión anterior. Si cambió el esquema, restaura una copia de seguridad que corresponda a esa versión. Si la imagen proviene de un registro, descarga explícitamente la versión anterior con su digest verificado `ghcr.io/leonardomor/bancartero@sha256:…` y asigna esa referencia completa a `BANCARTERO_IMAGE`. Si creaste la imagen localmente, asigna una etiqueta local distinta al ID de imagen que guardaste y usa esa etiqueta como valor de la variable. Primero ejecuta la prueba sin conexión con el correo de ejemplo. Antes de reanudar el servicio, identifica y resuelve las discrepancias en los correos faltantes, las entregas de archivos y los efectos en los sistemas que reciben los eventos. Al restaurar un punto de control, es posible que se vuelvan a procesar notificaciones. Nunca reinicies el seguimiento de la continuidad solo para silenciar un error.
+Si el estado está incompleto, no borres la base de datos ni reinicies el punto de control. Al restaurar un punto de control se pueden volver a procesar avisos. Concilia las entregas y las acciones de los consumidores antes de reanudar el servicio.
 
 <a name="release-gate"></a>
 
 ## Requisitos para publicar una versión
 
-La integración continua (CI) genera imágenes por separado para Linux AMD64 y ARM64 a partir de la misma copia del código, con emulación mediante QEMU en entornos de ejecución desechables. Comprueba la arquitectura de la imagen, el UID de ejecución, las restricciones de Compose, el registro de bancos, ambos esquemas, la salida de los casos de prueba y los archivos de licencia. Si se omite una arquitectura o falla su verificación, se bloquea la publicación. La CI solo tiene permisos de lectura. Crear una etiqueta no publica nada por sí solo. Solo para esta versión, una vez que la CI de master haya pasado todas las pruebas y tengas la aprobación, firma la etiqueta anotada `v0.2.1` en ese commit con una clave de firma SSH registrada del propietario. Luego ejecuta manualmente `release.yml` desde master con el SHA completo como valor de `revision`. Solo la tarea de publicación recibe permisos de escritura sobre los paquetes. Revisa las dos tareas de descarga en entornos limpios y verifica por separado el acceso anónimo. La visibilidad del paquete es independiente de la del código fuente.
+La integración continua (CI) genera imágenes para Linux AMD64 y ARM64 a partir del mismo código, con QEMU en entornos desechables. Comprueba la arquitectura, el UID de ejecución, las restricciones de Compose, el registro de bancos, ambos esquemas de eventos, la salida de los casos de prueba y las licencias. Ambas plataformas deben pasar las pruebas. La CI solo tiene permisos de lectura. La publicación requiere una etiqueta firmada y la ejecución manual de `release.yml` desde `master` para el commit aprobado. Solo la tarea de publicación puede escribir paquetes.
 
 Ejecuta las mismas comprobaciones desde la copia local del repositorio con una imagen creada localmente (usa `arm64` en ARM):
 

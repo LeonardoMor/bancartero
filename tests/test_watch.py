@@ -155,30 +155,6 @@ def test_combined_drain_during_reconnect(
     assert len(list(out.glob("*.json"))) == 1
 
 
-def test_combined_commits_preview_ledger_before_starting(
-    queued: tuple[Fake, Settings], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    from bancartero import service, watch
-    from bancartero.store import Store
-
-    _, settings = queued
-    out = tmp_path / "out"
-    out.mkdir(mode=0o700)
-    with Store(settings.database) as store, store.db:
-        store.db.execute("DROP TABLE published")
-
-    class Publisher(Thread):
-        def start(self) -> None:
-            with Store(settings.database, existing=True) as check:
-                assert check.db.execute("SELECT event_id FROM published").fetchall() == []
-            raise KeyboardInterrupt
-
-    monkeypatch.setattr(service, "Thread", Publisher)
-    monkeypatch.setattr(watch, "connect", lambda *_: pytest.fail("IMAP before publisher"))
-    with pytest.raises(KeyboardInterrupt):
-        service.serve(settings, out)
-
-
 def test_combined_rejects_wrong_source_before_publishing(
     queued: tuple[Fake, Settings], tmp_path: Path
 ) -> None:
@@ -198,7 +174,8 @@ def test_combined_rejects_wrong_source_before_publishing(
     [
         "ALTER TABLE checkpoint DROP COLUMN validity; ALTER TABLE checkpoint DROP COLUMN uid",
         "UPDATE checkpoint SET validity=0",
-        "DROP TABLE published; UPDATE checkpoint SET validity=0",
+        "DROP TABLE published",
+        "DROP TABLE retry",
         "UPDATE checkpoint SET validity=4294967296",
         "UPDATE checkpoint SET validity='99'",
         "UPDATE checkpoint SET uid=-1",
@@ -208,7 +185,7 @@ def test_combined_rejects_wrong_source_before_publishing(
         "DROP TABLE events",
         "ALTER TABLE events DROP COLUMN payload",
         "ALTER TABLE published ADD COLUMN extra TEXT",
-        "CREATE TABLE retry (renamed TEXT PRIMARY KEY, delay INTEGER NOT NULL) STRICT",
+        "ALTER TABLE retry RENAME COLUMN event_id TO renamed",
     ],
 )
 def test_combined_rejects_broken_state_before_starting(

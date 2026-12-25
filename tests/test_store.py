@@ -61,6 +61,8 @@ def records(path: Path) -> dict[str, Event]:
         "DELETE FROM checkpoint",
         "DROP TABLE checkpoint",
         "DROP TABLE events",
+        "DROP TABLE published",
+        "DROP TABLE retry",
         "DROP TABLE checkpoint; DROP TABLE events",
     ],
 )

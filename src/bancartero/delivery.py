@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .webhook import Webhook
 
-from .store import ContinuityError, Store, is_contention
+from .store import Store, is_contention
 
 _PENDING = "FROM events LEFT JOIN published USING(event_id) WHERE published.event_id IS NULL"
 
@@ -100,17 +100,9 @@ def _batch(
     with Store(database, existing=True) as store:
         db = store.db
         with db:
-            if expected_source is not None:
-                store.checkpoint(expected_source)
-            elif not db.execute("SELECT 1 FROM checkpoint WHERE id=1").fetchone():
-                raise ContinuityError("missing checkpoint")
+            store.checkpoint(expected_source)
             if status:
-                ledger = db.execute(
-                    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='published'"
-                ).fetchone()
-                source = _PENDING if ledger else "FROM events"
-                return {"pending": db.execute("SELECT count(*) " + source).fetchone()[0]}
-            store.prepare_delivery()
+                return {"pending": db.execute("SELECT count(*) " + _PENDING).fetchone()[0]}
             db.execute("PRAGMA secure_delete = ON")
             rows = db.execute(
                 "SELECT events.event_id, payload "

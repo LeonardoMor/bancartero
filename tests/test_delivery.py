@@ -221,7 +221,7 @@ def test_follow_stops_on_schema_error(
     with Store(db) as store, store.db:
         store.db.execute("ALTER TABLE events DROP COLUMN payload")
     monkeypatch.setattr(delivery, "sleep", lambda _: pytest.fail("retried broken schema"))
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(ContinuityError):
         delivery.follow(db, out)
     assert not list(out.iterdir())
 
@@ -243,8 +243,11 @@ def test_drain_retries_database_contention(
     monkeypatch.setattr(sqlite3, "connect", open_db)
     monkeypatch.setattr(delivery, "sleep", wait)
     with Store(db) as writer:
-        # Shared cache locks the checkpoint read; otherwise the ledger upgrade is busy.
-        writer.db.execute("UPDATE checkpoint SET uid=uid")
+        if shared:
+            writer.db.execute("UPDATE checkpoint SET uid=uid")
+        else:
+            writer.db.execute("ROLLBACK")
+            writer.db.execute("BEGIN EXCLUSIVE")
         with pytest.raises(KeyboardInterrupt):
             delivery.drain(db, out, keep_payloads=False, expected_source="synthetic")
     wait.assert_called_once_with(5)
@@ -288,9 +291,11 @@ def test_retry_survives_restart(
 @pytest.mark.parametrize(
     "damage",
     [
-        "CREATE TABLE retry (renamed TEXT PRIMARY KEY, delay INTEGER NOT NULL) STRICT",
-        "CREATE TABLE retry (delay INTEGER NOT NULL, event_id TEXT PRIMARY KEY) STRICT",
-        "CREATE TABLE retry (event_id TEXT, delay INTEGER NOT NULL) STRICT",
+        "DROP TABLE published",
+        "DROP TABLE retry",
+        "ALTER TABLE retry RENAME COLUMN event_id TO renamed",
+        "DROP TABLE retry; CREATE TABLE retry (delay INTEGER NOT NULL, event_id TEXT PRIMARY KEY) STRICT",
+        "DROP TABLE retry; CREATE TABLE retry (event_id TEXT, delay INTEGER NOT NULL) STRICT",
         "DROP TABLE published; CREATE TABLE published (event_id TEXT) STRICT",
     ],
 )
@@ -301,7 +306,8 @@ def test_invalid_ledger_prevents_handoff(paths: tuple[Path, Path], damage: str) 
     with Store(db) as store, store.db:
         store.db.executescript(damage)
     before = db.read_bytes()
-    assert deliver(db, out, status=True) == {"pending": 1}
+    with pytest.raises(ContinuityError):
+        deliver(db, out, status=True)
     with pytest.raises(ContinuityError):
         deliver(db, out)
     assert not list(out.iterdir()) and db.read_bytes() == before
@@ -320,16 +326,6 @@ def test_ack_rollback(paths: tuple[Path, Path]) -> None:
         store.db.execute("DROP TRIGGER crash")
     assert json.loads(cli(db, out).stdout) == {"published": 1, "pending": 0}
     assert list(out.iterdir()) == [file]
-
-
-def test_preview_queue(paths: tuple[Path, Path]) -> None:
-    db, out = paths
-    with Store(db) as store, store.db:
-        store.db.execute("DROP TABLE published")  # Preview before the first file export.
-    assert json.loads(cli(db, out, "--status").stdout) == {"pending": 1}
-    assert json.loads(cli(db, out).stdout) == {"published": 1, "pending": 0}
-    with Store(db) as store:
-        assert store.start("synthetic", 1, 5) == 1
 
 
 def test_follow_excludes_other_workers_during_sleep(

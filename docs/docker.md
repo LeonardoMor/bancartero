@@ -1,4 +1,4 @@
-# Docker Compose and rollback
+# Docker Compose
 
 **English** · [Español](docker.es.md)
 
@@ -36,7 +36,7 @@ Check `docker compose ps -a`. The container runs `run --config /config.toml` wit
 
 Stop with `docker compose stop run` or `docker compose stop run-webhook`; SIGINT/SIGTERM exit 130 is expected. Allow time for the current delivery and IMAP logout. Increase the example’s `stop_grace_period` (75 seconds) for slow receivers or long webhook timeouts. The socket timeout is not a total request deadline. If Docker kills the process before it records the acknowledgment, the receiver may see the same event again.
 
-**Switching from two containers:** Stop the old publisher and watcher before starting the combined service. Keep the same mailbox, `state/`, destination and retention settings. No database conversion or historical rescan is needed. Check the queue with `docker compose run --rm -T deliver deliver --database /state/events.sqlite --out /out --status` (for webhooks use `webhook deliver --database /state/events.sqlite --webhook /webhook.toml --status` after `-T`). Never run two watchers or two publishers for the same state.
+Run only one watcher and one publisher per database. To count queued events without publishing, use the [CLI status command](cli.md).
 
 ## Optional two-container setup
 
@@ -64,15 +64,15 @@ for a per-user install or alias. For a system-wide install from a trusted
 checkout, use `sudo install -m 0755 scripts/bancartero /usr/local/bin/bancartero`.
 Run the wrapper as an authorized Docker user, not with `sudo`.
 
-## Upgrade and recovery
+## Backup and recovery
 
-Stop the combined service, or stop the standalone publisher and then the watcher. Pause consumers and confirm no process is using the volumes. Record the exact image ID, configuration version and consumer checkpoint. Before a migration, back up the **entire** state directory including any SQLite sidecars, output and consumer state together. Preserve modes and owners, encrypt backups, and verify a restore into separate private directories. Keep the previous image available locally. Do not migrate the only copy.
+Stop the service and pause consumers. Back up the entire `state/` directory (including SQLite sidecars), output and consumer state together. Preserve ownership and permissions, encrypt the backup and test restoration in separate private directories.
 
-To roll back, stop all writers again. Preserve the failed state separately. Use the earlier compatible image and configuration; restore a matched backup if the schema changed. For a registry release, explicitly pull the previous verified `ghcr.io/leonardomor/bancartero@sha256:…` digest and set `BANCARTERO_IMAGE` to that full reference. For a local build, tag the saved image ID with a distinct local tag and set the variable to that tag. Run the offline fixture first. Reconcile missing mail, file deliveries and downstream effects before resuming; a restored checkpoint can replay notices. Never reset continuity to silence an error.
+If state is incomplete, do not delete the database or reset the checkpoint. Restoring a checkpoint can replay notices. Reconcile deliveries and downstream actions before resuming.
 
 ## Release gate
 
-CI builds the same checkout separately for Linux AMD64 and ARM64 (emulated via QEMU on disposable runners). It checks the image architecture, runtime UID, Compose restrictions, bank registry, both schemas, fixture output and license files. A failed or skipped architecture blocks release. CI is read-only. A tag alone publishes nothing. For this release only, after green master CI and approval, sign the annotated tag `v0.2.1` at that commit using a registered owner SSH signing key and manually dispatch `release.yml` from master with `revision` equal to the full SHA. The publish job alone receives package write access. Check both clean pull jobs and verify anonymous access separately; package visibility is independent of source visibility.
+CI builds the same checkout for Linux AMD64 and ARM64 (using QEMU on disposable runners). It checks architecture, runtime UID, Compose restrictions, bank registry, both event schemas, fixture output and licenses. Both platforms must pass. CI is read-only. Publication requires a signed tag and manual dispatch of `release.yml` from `master` for the approved commit. Only the publish job can write packages.
 
 Run the same gate from the checkout against a local build (use `arm64` on ARM):
 

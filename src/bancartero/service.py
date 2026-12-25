@@ -67,10 +67,8 @@ def serve(settings: Settings, target: Path | Webhook, *, keep_payloads: bool = F
             # Drain an existing queue even during an IMAP outage, but never another mailbox's.
             existing = database.exists()
             if existing:
-                with Store(database, existing=True) as store, store.db:
+                with Store(database, existing=True) as store:
                     store.checkpoint(settings.source)
-                    # Upgrade preview queues before both workers try to create the ledger.
-                    store.prepare_delivery()
             worker = Thread(target=publish, name="publisher")
             try:
                 if existing:

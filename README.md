@@ -52,9 +52,7 @@ The [sample event](examples/purchase.json) comes from a simulated watcher, so it
 - JSON files: `docker compose up -d run`
 - [Signed webhooks](docs/webhooks.md): `docker compose up -d run-webhook`
 
-One process runs two threads. The [watcher](docs/watch.md) saves events and the mailbox checkpoint together in SQLite. The [publisher](docs/delivery.md) retries independently and removes acknowledged payloads by default. On first use, the service starts at the current end of the mailbox. It initializes the database itself; no separate scan is needed.
-
-**Upgrading from 0.1.x:** Stop both old containers before starting the combined service. Keep the same state directory and destination. The combined service has access to Gmail and the destination. For [credential isolation](docs/docker.md#optional-two-container-setup), the separate services remain available and require an initialized database. `watch` alone does not deliver.
+On first start, Bancartero skips existing mail. The [watcher](docs/watch.md) saves new events and the mailbox checkpoint together in SQLite. The [publisher](docs/delivery.md) retries independently and removes acknowledged payloads by default. To isolate Gmail credentials from the publisher, [run them in separate containers](docs/docker.md#optional-two-container-setup).
 
 **Offline use needs only one short-lived container.** The `parse` command reads one email from standard input without connecting to Gmail or authenticating the sender. To list supported banks without starting either worker:
 
@@ -76,7 +74,7 @@ docker run --rm -i --network none --read-only bancartero:test parse < tests/fixt
 
 Expect a `parsed` event for `Example Market`, `12450.00` CRC. Each output line is a [v1 JSON event](schema/event-v1.json). Identical input bytes and row position produce the same ID. Distinct emails about the same purchase can have different IDs. Never treat those IDs as proof of distinct bank transactions.
 
-[Transfer details](docs/formats.md#transfer-details) can include names, account suffixes and free-text concepts. Treat them as sensitive, untrusted data. If upgrading from before 0.1.1, update strict receivers using `schema --watch` before sending events.
+[Transfer details](docs/formats.md#transfer-details) can include names, account suffixes and free-text concepts. Treat them as sensitive, untrusted data.
 
 - `parsed`: extracted transaction details, **not** verified settlement. Use `amount` for calculations (positive ASCII decimal string, period and exactly two fractional digits, no grouping) and `amount_raw` for the [original numeric spelling](docs/formats.md#monetary-fields). All offline events have `trust: unverified`; do not use them for automatic writes.
 - `needs_review`: unknown layout, conflicting evidence or incomplete transaction details. For watcher events, [match the original Gmail message](docs/watch.md#matching-a-gmail-message-to-a-watcher-event) by full event ID, not by subject or time. Transfer direction is relative to the named account, not the mailbox owner.

@@ -1,4 +1,4 @@
-"""Build the offline contract from the same registrations used for parsing."""
+"""Build the event contract from the same registrations used for parsing."""
 
 from .banks import discover
 from .events import MAX_DETAIL
@@ -266,7 +266,7 @@ def schema(*, watch: bool = False) -> dict[str, object]:
                 "currency": {"enum": ["CRC", "USD"]},
                 "amount_raw": {
                     "type": "string",
-                    "description": "Original numeric token, preserving grouping and decimals without currency. Older v1 events may omit this field.",
+                    "description": "Original numeric token, preserving grouping and decimals without currency.",
                     "pattern": rf"^(?!0(?:[.,]0{{1,2}})?$){NUMBER}(?![\s\S])",
                 },
                 "amount": {
@@ -276,7 +276,17 @@ def schema(*, watch: bool = False) -> dict[str, object]:
                 },
                 "reference": {"type": "string", "minLength": 1},
             },
-            "required": ["currency", "amount"],
+            "required": ["currency", "amount", "amount_raw"],
+            "if": {
+                "properties": {"kind": {"const": "transfer"}},
+                "required": ["account_last4"],
+            },
+            "then": {
+                "if": {"properties": {"direction": {"const": "credit"}}},
+                "then": {"required": ["destination"]},
+                "else": {"required": ["source"]},
+                "dependentRequired": {"counterparty_account_last4": ["source", "destination"]},
+            },
         },
         "else": {
             "properties": {"reason": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}},

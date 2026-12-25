@@ -10,8 +10,6 @@ from typing import Self
 
 from .events import Event
 
-PUBLISHED = "CREATE TABLE IF NOT EXISTS published (event_id TEXT PRIMARY KEY) STRICT"
-
 
 class ContinuityError(Exception):
     """Mailbox or UID continuity cannot be established."""
@@ -63,12 +61,12 @@ class Store:
     def __exit__(self, *args: object) -> None:
         self.db.close()
 
-    def checkpoint(self, source: str) -> tuple[int, int]:
+    def checkpoint(self, source: str | None) -> tuple[int, int]:
         tables = self.db.execute(
             "SELECT name FROM sqlite_schema WHERE type = 'table' "
-            "AND name IN ('events', 'checkpoint')"
+            "AND name IN ('events', 'checkpoint', 'published', 'retry')"
         ).fetchall()
-        if len(tables) != 2:
+        if len(tables) != 4:
             raise ContinuityError("missing state tables")
         try:
             self.db.execute("SELECT rowid, event_id, payload FROM events LIMIT 0")
@@ -85,31 +83,26 @@ class Store:
         if (
             type(key) is not int
             or key != 1
-            or saved != source
+            or not isinstance(saved, str)
+            or (source is not None and saved != source)
             or type(validity) is not int
             or not 1 <= validity <= 4294967295
             or type(uid) is not int
             or not 0 <= uid <= 4294967295
         ):
             raise ContinuityError("invalid checkpoint")
-        return validity, uid
-
-    def prepare_delivery(self) -> None:
-        self.db.execute(PUBLISHED)
-        self.db.execute(
-            "CREATE TABLE IF NOT EXISTS retry (event_id TEXT PRIMARY KEY, delay INTEGER NOT NULL) STRICT"
-        )
-        # Both inserts are positional; IF NOT EXISTS does not validate existing tables.
-        key = ("event_id", "TEXT", 1)
+        # Delivery inserts are positional, so column order matters.
+        event_id = ("event_id", "TEXT", 1)
         for table, expected in (
-            ("published", [key]),
-            ("retry", [key, ("delay", "INTEGER", 0)]),
+            ("published", [event_id]),
+            ("retry", [event_id, ("delay", "INTEGER", 0)]),
         ):
             columns = self.db.execute(
                 "SELECT name, type, pk FROM pragma_table_info(?) ORDER BY cid", (table,)
             ).fetchall()
             if columns != expected:
                 raise ContinuityError("invalid delivery tables")
+        return validity, uid
 
     def start(self, source: str, validity: int, initial_uid: int) -> int:
         self._mailbox = None
@@ -117,6 +110,9 @@ class Store:
             if self._new:
                 self.db.execute("""CREATE TABLE events (
                     event_id TEXT PRIMARY KEY, payload TEXT NOT NULL) STRICT""")
+                self.db.execute("CREATE TABLE published (event_id TEXT PRIMARY KEY) STRICT")
+                self.db.execute("""CREATE TABLE retry (
+                    event_id TEXT PRIMARY KEY, delay INTEGER NOT NULL) STRICT""")
                 self.db.execute("""CREATE TABLE checkpoint (
                     id INTEGER PRIMARY KEY CHECK(id = 1), source TEXT NOT NULL,
                     validity INTEGER NOT NULL, uid INTEGER NOT NULL) STRICT""")
@@ -127,7 +123,6 @@ class Store:
             epoch, uid = self.checkpoint(source)
             if epoch != validity:
                 raise ContinuityError("mailbox or UIDVALIDITY changed")
-            self.db.execute(PUBLISHED)
         self._new = False
         self._mailbox = (source, validity)
         return uid
