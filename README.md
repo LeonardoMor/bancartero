@@ -57,7 +57,7 @@ On first start, Bancartero skips existing mail. The [watcher](docs/watch.md) sav
 **Offline use needs only one short-lived container.** The `parse` command reads one email from standard input without connecting to Gmail or authenticating the sender. To list supported banks without starting either worker:
 
 ```sh
-docker pull ghcr.io/leonardomor/bancartero:0.2.1
+docker pull ghcr.io/leonardomor/bancartero:0.3.0
 docker compose run --rm -T offline banks
 ```
 
@@ -104,4 +104,4 @@ See [watcher replay checks](docs/replay.md), [format coverage](docs/formats.md) 
 
 **Privacy:** Never submit real bank emails, screenshots, headers, account data or credentials in issues, commits or test fixtures. Reconstruct the relevant layout using fictitious data.
 
-[MIT license](LICENSE)
+[Report a vulnerability privately](SECURITY.md) · [MIT license](LICENSE)

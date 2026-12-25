@@ -34,4 +34,4 @@ Choose exactly one: `--out /out` for files, or `--webhook /webhook.toml` for [UR
 
 ## Host settings
 
-`BANCARTERO_IMAGE` selects the image; default `ghcr.io/leonardomor/bancartero:0.2.1`. Pull explicitly and pin the digest in production. `BANCARTERO_COMPOSE` is optional for the [host wrapper](docker.md#optional-host-command) only. Neither variable contains secrets. Secret files must be regular, owned by the runtime UID and mode 0400 or 0600; private state and output directories must each be mode 0700.
+`BANCARTERO_IMAGE` selects the image; default `ghcr.io/leonardomor/bancartero:0.3.0`. Pull explicitly and pin the digest in production. `BANCARTERO_COMPOSE` is optional for the [host wrapper](docker.md#optional-host-command) only. Neither variable contains secrets. Secret files must be regular, owned by the runtime UID and mode 0400 or 0600; private state and output directories must each be mode 0700.

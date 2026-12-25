@@ -57,7 +57,7 @@ Al iniciar por primera vez, Bancartero omite los correos existentes. El [monitor
 **Sin conexión basta con un contenedor temporal.** `parse` lee un correo de la entrada estándar sin conectarse a Gmail ni autenticar al remitente. Para listar los bancos compatibles sin iniciar el monitor ni el publicador:
 
 ```sh
-docker pull ghcr.io/leonardomor/bancartero:0.2.1
+docker pull ghcr.io/leonardomor/bancartero:0.3.0
 docker compose run --rm -T offline banks
 ```
 
@@ -104,4 +104,4 @@ Consulta las [pruebas del monitor](docs/replay.es.md), los [formatos compatibles
 
 **Privacidad:** nunca incluyas correos bancarios reales, capturas de pantalla reales, encabezados reales, datos de cuentas ni credenciales en incidencias, commits o archivos de prueba. Recrea el formato con datos ficticios.
 
-[Licencia MIT](LICENSE)
+[Reporta una vulnerabilidad en privado](SECURITY.es.md) · [Licencia MIT](LICENSE)

@@ -5,7 +5,7 @@
 Usa Linux, Docker Engine y Compose v2 o posterior. Bancartero no necesita que instales Python en el equipo anfitrión. Desde el directorio que contiene [compose.yaml](../compose.yaml), ejecuta:
 
 ```sh
-docker pull ghcr.io/leonardomor/bancartero:0.2.1
+docker pull ghcr.io/leonardomor/bancartero:0.3.0
 docker compose --profile '*' config --quiet
 docker compose run --rm -T offline banks
 ```
