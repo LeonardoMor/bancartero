@@ -1,7 +1,7 @@
 ---
 name: bancartero
 description: Validate bank event inboxes before budget imports.
-version: 0.2.1
+version: 0.3.0
 author: Bancartero contributors, Hermes Agent
 license: MIT
 platforms: [linux, macos]

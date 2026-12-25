@@ -1,0 +1,28 @@
+name: Bug report / Reportar un error
+description: Describe a reproducible problem. / Describe un problema reproducible.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Use fictional data only.** Never post real emails, headers, screenshots, account details or credentials.
+
+        **Usa solo datos ficticios.** No publiques correos reales, encabezados, capturas de pantalla, datos de cuentas ni credenciales.
+
+        [Security / Seguridad](https://github.com/LeonardoMor/bancartero/blob/master/SECURITY.md)
+  - type: input
+    attributes:
+      label: Docker image version / Versión de la imagen de Docker
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps and results / Pasos y resultados
+      description: What did you do, expect and observe? / ¿Qué hiciste, qué esperabas y qué ocurrió?
+    validations:
+      required: true
+  - type: checkboxes
+    attributes:
+      label: Privacy / Privacidad
+      options:
+        - label: I checked the title and report for private data. / Confirmo que el título y el reporte no contienen datos privados.
+          required: true
