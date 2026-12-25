@@ -1,5 +1,7 @@
 # Testing incoming notices without making purchases
 
+**English** · [Español](replay.es.md)
+
 Run from the repository root with the development environment and OpenSSL CLI.
 These commands use fictional notices, not Gmail. Neither the harness nor its
 dependencies are shipped in the image.

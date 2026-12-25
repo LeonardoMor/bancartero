@@ -25,7 +25,7 @@ Keep payloads, identifiers, validation exceptions and secrets out of logs and ch
 1. **Dry-run first.** Obtain only the private `out/` directory (0700, same
    mapped UID) and the producer's trusted `schema --watch` export. Use `terminal`
    to run the reviewed `examples/hermes/dry_run.py OUT WATCH_SCHEMA` with its
-   own Python and `jsonschema` environment. See `examples/hermes/README.md`
+   own Python and `jsonschema` environment. See `examples/hermes/inbox.md`
    in the Bancartero checkout for installation and `--no-agent` scheduling.
    Report counts only. Stop on failure; don't open events in the agent.
 2. Scan on startup and periodically. Accept only regular non-symlink 0600

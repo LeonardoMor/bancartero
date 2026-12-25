@@ -34,6 +34,19 @@ def test_run_requires_one_destination_and_the_watcher_database(tmp_path: Path) -
     assert failed.returncode == 1 and not failed.stdout and "private" not in failed.stderr
 
 
+def test_command_guide() -> None:
+    result = invoke("--help")
+    assert result.returncode == 0 and not result.stderr
+    for command in ("parse", "banks", "schema", "watch", "deliver", "run"):
+        assert any(
+            line.strip().startswith(command + " ") for line in result.stdout.splitlines()
+        )
+    assert "bancartero parse <" in result.stdout
+    assert "unverified" in invoke("parse", "-h").stdout
+    assert "watcher" in invoke("schema", "--help").stdout
+    assert "signed" in invoke("run", "--help").stdout
+
+
 def test_help() -> None:
     result = invoke("watch", "--help")
     assert result.returncode == 0 and "--uids" in result.stdout

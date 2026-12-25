@@ -1,5 +1,7 @@
 # Notice formats
 
+**English** · [Español](formats.es.md)
+
 Start each bank parser with a short origin comment. Link to the original file at the exact revision for ports, or identify original Bancartero work for independent parsers.
 
 ## Coverage and currencies

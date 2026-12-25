@@ -1,5 +1,7 @@
 # Read-only Gmail watcher
 
+**English** · [Español](watch.es.md)
+
 `parse`, `schema` and `banks` remain offline. Only `watch` and `run` open IMAP connections. The standalone watcher queues events without forwarding them. `run` adds a publisher. Neither sends email, contacts banks or writes to a budget. There is no inbound listener. Authorize the mailbox separately from image installation.
 
 ## Setup

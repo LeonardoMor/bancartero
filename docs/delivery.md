@@ -1,5 +1,7 @@
 # Delivery queue
 
+**English** · [Español](delivery.es.md)
+
 The watcher in `run` or `watch` commits the mailbox position and its events together in SQLite. Offline `parse` and historical dry runs never enqueue records.
 
 Run **one publisher per database**. In [Compose](docker.md#optional-services) `run` writes JSON files and `run-webhook` sends [signed webhooks](webhooks.md). Both initialize a new queue before starting continuous delivery equivalent to `deliver --follow`. For [separate containers](docker.md#optional-two-container-setup), finish the one-time watcher scan before starting `watch` and one standalone publisher (`deliver` or `webhook`). The database tracks published IDs once for the whole queue, not per destination.

@@ -15,37 +15,75 @@ __all__ = ["main", "parse"]
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="bancartero")
-    commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("parse")
-    commands.add_parser("banks")
-    commands.add_parser("schema").add_argument("--watch", action="store_true")
+    parser = argparse.ArgumentParser(
+        prog="bancartero",
+        description="Turn Costa Rican bank emails into JSON transaction events.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  bancartero parse < notice.eml\n"
+            "  bancartero schema --watch\n"
+            "  bancartero parse --help"
+        ),
+    )
+    commands = parser.add_subparsers(
+        title="commands", dest="command", required=True, metavar="COMMAND"
+    )
+    commands.add_parser(
+        "parse",
+        help="Read one email from stdin and print JSON lines offline.",
+        description="Read one raw email (up to 1 MiB) from stdin. Print one JSON line per event. "
+        "Offline events are unverified; unrelated mail produces no output.",
+    )
+    commands.add_parser(
+        "banks",
+        help="List supported banks and templates.",
+        description="Print each bank and its template IDs, one bank per line.",
+    )
+    commands.add_parser(
+        "schema",
+        help="Print the JSON Schema for offline or watcher events.",
+        description="Print the JSON Schema for offline parse output by default.",
+    ).add_argument("--watch", action="store_true", help="show the watcher event schema instead")
+    combined = commands.add_parser(
+        "run",
+        allow_abbrev=False,
+        help="Watch Gmail and deliver events continuously.",
+        description="Watch Gmail and deliver to one destination. First start skips existing mail.",
+    )
+    watcher = commands.add_parser(
+        "watch",
+        allow_abbrev=False,
+        help="Queue Gmail events in SQLite without delivering them.",
+        description="Read Gmail without modifying it. First start skips existing mail.",
+    )
+    for reader in (combined, watcher):
+        reader.add_argument("--config", type=Path, required=True, help="watcher TOML file")
     delivery = commands.add_parser(
         "deliver",
         allow_abbrev=False,
-        description="Publish up to 100 events per batch to one destination.",
+        help="Publish queued events or count pending deliveries.",
+        description="Publish up to 100 events from an initialized queue and exit by default.",
     )
-    delivery.add_argument("--database", type=Path, required=True)
-    combined = commands.add_parser(
-        "run", allow_abbrev=False, description="Watch Gmail and deliver continuously."
+    delivery.add_argument(
+        "--database", type=Path, required=True, help="watcher's SQLite database"
     )
-    combined.add_argument("--config", type=Path, required=True)
     for worker in (combined, delivery):
         destination = worker.add_mutually_exclusive_group(required=True)
-        destination.add_argument("--out", type=Path)
-        destination.add_argument("--webhook", type=Path, metavar="CONFIG")
+        destination.add_argument(
+            "--out", type=Path, metavar="DIR", help="write JSON files here"
+        )
+        destination.add_argument(
+            "--webhook", type=Path, metavar="CONFIG", help="TOML file for signed HTTP POSTs"
+        )
         worker.add_argument(
             "--keep-payloads", action="store_true", help="retain acknowledged JSON in SQLite"
         )
     action = delivery.add_mutually_exclusive_group()
     action.add_argument("--follow", action="store_true", help="drain continuously with backoff")
-    action.add_argument("--status", action="store_true", help="count unpublished events only")
-    watcher = commands.add_parser(
-        "watch",
-        allow_abbrev=False,
-        description="Read-only Gmail; first start skips existing messages.",
+    action.add_argument(
+        "--status", action="store_true", help="count pending events without sending"
     )
-    watcher.add_argument("--config", type=Path, required=True)
     mode = watcher.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true", help="checkpoint a single scan and exit")
     mode.add_argument(

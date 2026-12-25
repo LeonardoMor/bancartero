@@ -65,6 +65,7 @@ def test_delivery(paths: tuple[Path, Path]) -> None:
     Draft202012Validator(schema(watch=True)).validate(item)
     assert file.name == item["event_id"] + ".json"
     assert item["merchant"] == "Example Market"
+    assert item == json.loads(Path("examples/purchase.json").read_bytes())
     file.unlink()
     assert json.loads(cli(db, out).stdout) == {"published": 0, "pending": 0}
     assert not list(out.iterdir())

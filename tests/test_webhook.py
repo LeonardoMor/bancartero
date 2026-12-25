@@ -1,5 +1,6 @@
 import hmac
 import json
+import runpy
 import sys
 from collections.abc import Iterator
 from email.message import Message
@@ -69,6 +70,22 @@ def receiver() -> Iterator[Receiver]:
         finally:
             server.shutdown()
             thread.join()
+
+
+def test_example_receiver(tmp_path: Path, receiver: Receiver) -> None:
+    receive = runpy.run_path("examples/webhook/receive.py")["receive"]
+    url, requests = receiver
+    body = Path("examples/purchase.json").read_bytes()
+    event = json.loads(body)
+    hook = Webhook.load(config(tmp_path, url), tmp_path / "events.sqlite")
+    assert hook.send(event["event_id"], body)
+    [(_, headers, raw)] = requests
+    assert receive(raw, headers, SECRET.encode()) == event
+    with pytest.raises(ValueError, match="signature"):
+        receive(raw.rstrip(), headers, SECRET.encode())
+    headers.replace_header("Idempotency-Key", EVENT_ID)
+    with pytest.raises(ValueError, match="event"):
+        receive(raw, headers, SECRET.encode())
 
 
 def test_signed_post(

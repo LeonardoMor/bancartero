@@ -1,5 +1,7 @@
 # Docker Compose and rollback
 
+**English** · [Español](docker.es.md)
+
 Use Linux, Docker Engine and Compose v2 or later. No host Python is needed for Bancartero. From the directory containing [compose.yaml](../compose.yaml):
 
 ```sh
@@ -27,7 +29,7 @@ Authorize mailbox access and review the [handoff contract](delivery.md) first. O
 
 Choose **one** service per database:
 
-- **JSON files:** Create persistent `out/` and run `docker compose up -d run`. Give consumers access only to `out/`. Rescan on startup and periodically even with file notifications. Example: [Hermes](../examples/hermes/README.md).
+- **JSON files:** Create persistent `out/` and run `docker compose up -d run`. Give consumers access only to `out/`. Rescan on startup and periodically even with file notifications. Example: [Hermes](../examples/hermes/inbox.md).
 - **Signed webhooks:** Prepare `webhook.toml` and the `webhook` key file and run `docker compose up -d run-webhook`. See [signed POST](webhooks.md).
 
 Check `docker compose ps -a`. The container runs `run --config /config.toml` with one destination. Its two threads watch Gmail and deliver queued events using separate SQLite connections. They retry independently. A fatal error stops the service. The example has no automatic restart policy.
@@ -57,16 +59,10 @@ Verify both services are running with `docker compose ps -a`. Both publisher ser
 
 ## Optional host command
 
-Pulling the image does not install host files. To opt in on a Docker-enabled Linux host:
-
-```sh
-sudo install -m 0755 scripts/bancartero /usr/local/bin/bancartero
-bancartero banks
-bancartero schema --watch
-bancartero parse < tests/fixtures/bac/purchase.mime
-```
-
-Offline commands use Docker directly with no mounts or network. `run`, `watch` and `deliver` forward container arguments via Compose. `status` counts pending file deliveries. For those commands set `BANCARTERO_COMPOSE` to the absolute path of a trusted Compose file or run from that project directory. The wrapper does not elevate privileges. Run only as an authorized Docker user. Do not run a second watcher alongside a service.
+Pulling the image does not install a host command. See the [CLI guide](cli.md)
+for a per-user install or alias. For a system-wide install from a trusted
+checkout, use `sudo install -m 0755 scripts/bancartero /usr/local/bin/bancartero`.
+Run the wrapper as an authorized Docker user, not with `sudo`.
 
 ## Upgrade and recovery
 
