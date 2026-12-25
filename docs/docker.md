@@ -66,7 +66,7 @@ Run the wrapper as an authorized Docker user, not with `sudo`.
 
 ## Backup and recovery
 
-Stop the service and pause consumers. Back up the entire `state/` directory (including SQLite sidecars), output and consumer state together. Preserve ownership and permissions, encrypt the backup and test restoration in separate private directories.
+Stop the combined service or, if using separate containers, stop both the watcher and the publisher. Pause consumers. Back up the entire `state/` directory (including SQLite sidecars), output and consumer state together. Preserve ownership and permissions, encrypt the backup and test restoration in separate private directories.
 
 If state is incomplete, do not delete the database or reset the checkpoint. Restoring a checkpoint can replay notices. Reconcile deliveries and downstream actions before resuming.
 

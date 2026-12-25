@@ -71,7 +71,7 @@ Descargar la imagen no instala ningún comando en el equipo anfitrión. Consulta
 
 ## Copias de seguridad y recuperación
 
-Detén el servicio y pausa los consumidores. Haz una copia de seguridad conjunta del directorio `state/` completo (incluidos los archivos auxiliares de SQLite), la salida y el estado del consumidor. Conserva los propietarios y permisos, cifra la copia y prueba la restauración en directorios privados separados.
+Detén el servicio combinado o, si usas contenedores separados, detén tanto el monitor como el publicador. Pausa los consumidores. Haz una copia de seguridad conjunta del directorio `state/` completo (incluidos los archivos auxiliares de SQLite), la salida y el estado del consumidor. Conserva los propietarios y permisos, cifra la copia y prueba la restauración en directorios privados separados.
 
 Si el estado está incompleto, no borres la base de datos ni reinicies el punto de control. Al restaurar un punto de control se pueden volver a procesar avisos. Concilia las entregas y las acciones de los consumidores antes de reanudar el servicio.
 
