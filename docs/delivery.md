@@ -12,7 +12,7 @@ By default `deliver` processes up to 100 rows and exits. `--follow` drains batch
 
 - Files: acknowledgment means the final JSON file is durable in the output directory, **not** that it has been consumed. Give the consumer only this directory, never the queue volume. Keep the file until the consumer commits it.
 - Webhooks: acknowledge with HTTP 2xx **only after durable acceptance**. Redirects and errors leave the event pending. A status excluded by explicit policy is counted as `filtered`, not posted, and finalized like a success. Changing filters does not requeue it.
-- After acknowledgment, a single SQLite transaction records the ID, clears retry state and deletes the queued JSON by default. Use `--keep-payloads` on the publisher to retain newly finalized JSON indefinitely. This does not expire previously retained rows, old preview archives, backups or published files. SQLite secure deletion is not a guarantee of physical erasure.
+- After acknowledgment, a single SQLite transaction records the ID, clears retry state and deletes the queued JSON by default. Use `--keep-payloads` on the publisher to retain newly finalized JSON indefinitely. This does not expire previously retained rows, backups or published files. SQLite secure deletion is not a guarantee of physical erasure.
 - The mailbox checkpoint and ID ledger persist. A replayed Gmail row cannot reinsert a deleted payload. The ledger grows with distinct events; monitor volumes and back up state and consumer data together. Replacing the destination does **not** republish old IDs.
 
 ## Run one batch
@@ -30,7 +30,7 @@ docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-
   bancartero:test deliver --database /state/events.sqlite --out /out --status
 ```
 
-`--status` reports `pending` (not yet published). Remove it to publish, including **all previously unpublished history** on first use. Success reports `published` for this batch and `pending` at the time of the final count. Repeat while pending, then schedule periodically without overlapping runs. Monitor the output file count separately: zero pending does not mean a consumer has finished.
+`--status` reports `pending` (not yet published). Remove it to publish up to 100 queued events. Success reports `published` for this batch and `pending` at the time of the final count. Repeat while pending, then schedule periodically without overlapping runs. Monitor the output file count separately: zero pending does not mean a consumer has finished.
 
 ## Consumer contract
 

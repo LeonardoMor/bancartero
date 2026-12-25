@@ -13,7 +13,7 @@ umask 077
 docker compose run --rm -T offline schema --watch > watch.json
 ```
 
-Después de autorizar el acceso al correo y revisar los pendientes, `docker compose up -d run` inicia el monitor y el publicador de archivos en un contenedor. La primera entrega puede incluir eventos antiguos.
+Después de autorizar el acceso al correo y revisar los pendientes, `docker compose up -d run` inicia el monitor y el publicador de archivos en un contenedor. Los eventos pendientes pueden entregarse de inmediato.
 
 Dale al lector únicamente `watch.json` y acceso de solo lectura a `out/`. **No** le des acceso al directorio superior, al socket de Docker, a las credenciales de correo ni a la base de datos SQLite. Usa el mismo UID asignado, un directorio privado de confianza (0700) y archivos de eventos regulares (0600). Aísla el proceso mediante montajes o un entorno aislado; un perfil de Hermes por sí solo no ofrece ese aislamiento.
 

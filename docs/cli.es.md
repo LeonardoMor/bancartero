@@ -50,6 +50,9 @@ bancartero schema --watch             # Esquema JSON de los eventos entregados
 Protege la salida. Los eventos sin conexión son `unverified`, incluso si `status` es `parsed`.
 El código de salida `0` indica que se procesó el mensaje; `1`, un fallo y `2`, argumentos incorrectos.
 
+Usa `schema --watch` para archivos y webhooks. Este esquema rechaza los eventos
+`unverified` salvo que su estado sea `needs_review`.
+
 ## Gmail y entrega de eventos
 
 Primero [configura Compose](docker.es.md#optional-services). El script usa `./compose.yaml` por defecto.

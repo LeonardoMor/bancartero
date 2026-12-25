@@ -14,7 +14,7 @@ Por defecto, `deliver` procesa hasta 100 filas y termina. Con `--follow`, proces
 
 - Archivos: la confirmación indica que el archivo JSON definitivo quedó guardado de forma persistente en el directorio de salida, **no** que el consumidor ya lo procesó. Dale al consumidor acceso únicamente a este directorio, nunca al volumen de la cola. Conserva el archivo hasta que el consumidor confirme la escritura de los datos.
 - Webhooks: responde con un código HTTP 2xx **solo después de guardar el evento de forma persistente**. Las redirecciones y los errores dejan el evento pendiente. Si una regla explícita excluye el estado de un evento, este se cuenta como `filtered`, no se envía y se da por finalizado como si la entrega hubiera tenido éxito. Cambiar los filtros no lo devuelve a la cola.
-- Tras la confirmación, una sola transacción de SQLite registra el ID, borra el estado de los reintentos y, por defecto, elimina el JSON de la cola. Usa `--keep-payloads` en el publicador para conservar indefinidamente el JSON de los eventos que se finalicen a partir de ese momento. Esto no establece una fecha de vencimiento para las filas ya conservadas, los archivos antiguos de versiones preliminares, las copias de seguridad ni los archivos publicados. El borrado seguro de SQLite no garantiza la eliminación física de los datos.
+- Tras la confirmación, una sola transacción de SQLite registra el ID, borra el estado de los reintentos y, por defecto, elimina el JSON de la cola. Usa `--keep-payloads` en el publicador para conservar indefinidamente el JSON de los eventos que se finalicen a partir de ese momento. Esto no establece una fecha de vencimiento para las filas ya conservadas, las copias de seguridad ni los archivos publicados. El borrado seguro de SQLite no garantiza la eliminación física de los datos.
 - El punto de control del buzón y el registro de ID se conservan. Si se vuelve a procesar una fila de Gmail, su contenido eliminado no se vuelve a insertar. El registro crece con cada evento distinto. Vigila el espacio de los volúmenes y haz copias de seguridad del estado y de los datos del consumidor en conjunto. Cambiar el destino **no** vuelve a publicar los ID anteriores.
 
 <a name="run-one-batch"></a>
@@ -34,7 +34,7 @@ docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-
   bancartero:test deliver --database /state/events.sqlite --out /out --status
 ```
 
-`--status` muestra `pending` (cantidad de eventos aún sin publicar). Quita esa opción para publicar. La primera vez se incluye **todo el historial que aún no se haya publicado**. Si la ejecución tiene éxito, `published` indica cuántos eventos se publicaron en el lote y `pending` cuántos quedaban pendientes al hacer el recuento final. Repite el comando mientras haya eventos pendientes. Luego programa ejecuciones periódicas sin que se superpongan. Vigila por separado la cantidad de archivos de salida: que no haya eventos pendientes no significa que el consumidor haya terminado.
+`--status` muestra `pending` (cantidad de eventos aún sin publicar). Quita esa opción para publicar hasta 100 eventos de la cola. Si la ejecución tiene éxito, `published` indica cuántos eventos se publicaron en el lote y `pending` cuántos quedaban pendientes al hacer el recuento final. Repite el comando mientras haya eventos pendientes. Luego programa ejecuciones periódicas sin que se superpongan. Vigila por separado la cantidad de archivos de salida: que no haya eventos pendientes no significa que el consumidor haya terminado.
 
 <a name="consumer-contract"></a>
 

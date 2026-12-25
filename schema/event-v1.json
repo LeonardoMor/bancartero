@@ -2237,7 +2237,7 @@
       },
       "amount_raw": {
         "type": "string",
-        "description": "Original numeric token, preserving grouping and decimals without currency. Older v1 events may omit this field.",
+        "description": "Original numeric token, preserving grouping and decimals without currency.",
         "pattern": "^(?!0(?:[.,]0{1,2})?$)(?:[1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}(?:\\.[0-9]{1,2})?|[1-9][0-9]{0,2}(?:\\.[0-9]{3}){1,4}(?:,[0-9]{1,2})?|[1-9][0-9]{0,2}(?:(?: [0-9]{3}){1,4}|(?:\u00a0[0-9]{3}){1,4}|(?:\u202f[0-9]{3}){1,4})(?:[.,][0-9]{1,2})?|(?:0|[1-9][0-9]{0,15})(?:[.,][0-9]{1,2})?)(?![\\s\\S])"
       },
       "amount": {
@@ -2252,8 +2252,44 @@
     },
     "required": [
       "currency",
-      "amount"
-    ]
+      "amount",
+      "amount_raw"
+    ],
+    "if": {
+      "properties": {
+        "kind": {
+          "const": "transfer"
+        }
+      },
+      "required": [
+        "account_last4"
+      ]
+    },
+    "then": {
+      "if": {
+        "properties": {
+          "direction": {
+            "const": "credit"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "destination"
+        ]
+      },
+      "else": {
+        "required": [
+          "source"
+        ]
+      },
+      "dependentRequired": {
+        "counterparty_account_last4": [
+          "source",
+          "destination"
+        ]
+      }
+    }
   },
   "else": {
     "properties": {

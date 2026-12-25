@@ -18,15 +18,15 @@ Las listas indican qué datos puede devolver el analizador cuando reconoce una t
 
 ## Campos monetarios
 
-Los eventos nuevos que se procesan correctamente incluyen ambas cadenas. Por ejemplo, `CRC 1 234,5` da como resultado `"currency": "CRC", "amount": "1234.50", "amount_raw": "1 234,5"`.
+Todos los eventos con estado `parsed` incluyen ambas cadenas. Por ejemplo, `CRC 1 234,5` da como resultado `"currency": "CRC", "amount": "1234.50", "amount_raw": "1 234,5"`.
 
 - `amount` es positivo y solo contiene dígitos ASCII, salvo por el punto decimal, que va seguido de exactamente dos dígitos. No lleva separadores de miles, signo, exponente ni ceros innecesarios a la izquierda. A los enteros se les agrega `.00`; si hay un solo decimal, se agrega un cero al final. No uses números de punto flotante binario, redondeos ni conversiones de moneda. Usa `direction` para indicar el sentido del movimiento.
-- `amount_raw` contiene la expresión numérica decodificada, sin la moneda ni las etiquetas que la rodean. Conserva los signos de puntuación, los espacios y la cantidad de decimales. Si las versiones MIME coinciden, conserva la escritura de la primera. Si los valores discrepan, se requiere revisión. En los formatos que comparan todo el comprobante en privado, incluso una diferencia de presentación puede hacer que el aviso quede en revisión. Es posible que los eventos v1 anteriores no incluyan este campo. Si tu aplicación consumidora incluye un esquema cerrado, actualízalo antes de leer eventos nuevos.
+- `amount_raw` contiene la expresión numérica decodificada, sin la moneda ni las etiquetas que la rodean. Conserva los signos de puntuación, los espacios y la cantidad de decimales. Si las versiones MIME coinciden, conserva la escritura de la primera. Si los valores discrepan, se requiere revisión. En los formatos que comparan todo el comprobante en privado, incluso una diferencia de presentación puede hacer que el aviso quede en revisión.
 - Los dígitos pueden venir sin agrupar o en grupos regulares de tres separados por comas, puntos, espacios simples, espacios de no separación (U+00A0) o espacios estrechos de no separación (U+202F). La parte decimal se introduce con una coma o un punto distinto del separador de grupos, seguido de uno o dos dígitos. `1,234.56`, `1.234,56` y `1 234,56` representan el mismo monto: `1234.56`. Si hay un solo signo de puntuación seguido de tres dígitos, acéptalo como separador de miles únicamente si la plantilla establece esa convención. De lo contrario, envía el aviso a revisión. No registres como compras los casos con grupos mal formados, precisión no admitida, monto cero o datos contradictorios.
 
-## BAC Credomatic — compras con tarjeta (versión preliminar sin conexión)
+## BAC Credomatic — compras con tarjeta
 
-El analizador inicial está diseñado para el formato en español `Notificación de Transacción`. Si el encabezado indica uno de los remitentes configurados para el BAC, se selecciona la plantilla, pero **no** se autentica al remitente. Nunca uses la salida del análisis sin conexión para ejecutar acciones financieras sin supervisión.
+El analizador está diseñado para el formato en español `Notificación de Transacción`. Si el encabezado indica uno de los remitentes configurados para el BAC, se selecciona la plantilla, pero **no** se autentica al remitente. Nunca uses la salida del análisis sin conexión para ejecutar acciones financieras sin supervisión.
 
 La cobertura se basa en mensajes MIME ficticios, no en una auditoría del buzón de un cliente. `bac.card.v1` adapta [el analizador de Movo](https://github.com/jbrown230/Movo/blob/4352efcd7063722c6ae268f5d2318bd62d28ec61/web/src/domain/emailParser/templates/bacCard.js). Estas son las diferencias principales:
 
@@ -40,9 +40,9 @@ La cobertura se basa en mensajes MIME ficticios, no en una auditoría del buzón
 
 ## Detalles de las transferencias
 
-Desde la versión 0.1.1, las transferencias que reconoce el analizador pueden incluir `source`, `destination` y `concept`. Estos campos son opcionales para que los eventos v1 anteriores sigan siendo válidos. `holder` corresponde a una persona identificada expresamente como `Titular`; `name` es el nombre de quien envía o recibe los fondos y no implica titularidad. Los saludos no son etiquetas de cuenta. El campo `account_last4` de cada parte es una cadena.
+Los detalles de la transferencia dependen del aviso. `holder` identifica a una persona que figura expresamente como `Titular`; `name` indica quién envía o recibe los fondos, sin implicar titularidad. Los saludos no identifican cuentas.
 
-El campo `account_last4` del nivel superior sigue indicando la terminación de la cuenta de destino que recibió el crédito o de la cuenta de origen a la que se aplicó el débito. `counterparty_account_last4` indica la terminación de la otra cuenta, si consta en el aviso. Los números de teléfono no son números de cuenta. El analizador omite los detalles de texto libre que superen los 200 caracteres o contengan 13 dígitos o más. Trata todo el texto restante como datos sensibles y no confiables. No guardes el contenido de los eventos en los registros. Antes de actualizar el componente que publica los eventos, actualiza los consumidores que aplican una validación estricta con `schema --watch`. Los eventos existentes no se vuelven a calcular.
+Cuando aparece, `account_last4` identifica la cuenta de destino (`destination`) en un crédito o la cuenta de origen (`source`) en un débito. `counterparty_account_last4` identifica la otra cuenta. Las terminaciones son cadenas de cuatro dígitos. Los números de teléfono no son números de cuenta. El analizador omite los nombres, titulares y valores de `concept` que superen los 200 caracteres o contengan 13 dígitos o más. Trata todo el texto libre como información sensible y no confiable. No guardes el contenido de los eventos en los registros.
 
 ## BAC Credomatic — transferencias
 
@@ -120,7 +120,7 @@ El punto de partida fueron [los ejemplos ficticios de Movo](https://github.com/j
 
 ## Formatos aún no admitidos
 
-Esta versión preliminar no abarca otros emisores, otros formatos de transferencia, movimientos de cuenta genéricos, comprobantes en PDF, estados de cuenta ni mensajes reenviados. No interpretes la ausencia de un evento como prueba de que no hubo una transacción.
+Bancartero no admite otros emisores, otros formatos de transferencia, movimientos de cuenta genéricos, comprobantes en PDF, estados de cuenta ni mensajes reenviados. No interpretes la ausencia de un evento como prueba de que no hubo una transacción.
 
 ## Avisos y comprobantes que no generan asientos
 

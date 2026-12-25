@@ -19,7 +19,7 @@ docker compose run --rm -T offline schema --watch > watch.json
 ```
 
 After authorizing mail and checking the backlog, `docker compose up -d run`
-runs the watcher and file publisher in one container. First delivery can include old events.
+runs the watcher and file publisher in one container. Pending events may be delivered immediately.
 Give the reader only `watch.json` and a read-only view of `out/`, **not** the
 parent, Docker socket, mail secrets or SQLite state. Use the same mapped UID,
 a trusted private directory (0700) and regular event files (0600). Enforce

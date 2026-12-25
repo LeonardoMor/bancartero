@@ -51,6 +51,8 @@ def test_transfer(direction: str) -> None:
         "occurred_at": "2026-01-15T14:31:22-06:00",
     }
     SCHEMA.validate(event)
+    role = "destination" if direction == "credit" else "source"
+    assert not SCHEMA.is_valid({k: v for k, v in event.items() if k != role})
 
 
 def test_transfer_only_sender() -> None:
@@ -66,7 +68,10 @@ def test_transfer_only_sender() -> None:
 
 def test_transfer_contract() -> None:
     [event] = parse(notice(BODY))
-    SCHEMA.validate(event | {"counterparty_account_last4": "1234"})
+    assert not SCHEMA.is_valid(event | {"counterparty_account_last4": "1234"})
+    SCHEMA.validate(
+        event | {"counterparty_account_last4": "1234", "source": {"account_last4": "1234"}}
+    )
     unstamped = event.copy()
     del unstamped["occurred_at"]
     assert not SCHEMA.is_valid(unstamped)

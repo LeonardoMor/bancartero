@@ -19,15 +19,15 @@ ownership. Review-only and ignored notices do not emit an amount or currency.
 
 ## Monetary fields
 
-New parsed events include both strings. For example, `CRC 1 234,5` yields `"currency": "CRC", "amount": "1234.50", "amount_raw": "1 234,5"`.
+Every `parsed` event includes both strings. For example, `CRC 1 234,5` yields `"currency": "CRC", "amount": "1234.50", "amount_raw": "1 234,5"`.
 
 - `amount` is positive, ASCII digits only apart from a decimal point, with exactly two fractional digits. No grouping, sign, exponent or redundant leading zeros. Whole values gain `.00`; a single fractional digit gains a trailing zero. No binary floats, rounding or currency conversion. Use `direction` for the economic direction.
-- `amount_raw` is the decoded numeric token, excluding currency and surrounding labels. Keep its punctuation, spacing and fractional precision. For matching MIME alternatives, keep the first alternative's spelling. Conflicting values require review; layouts comparing the entire receipt as private evidence may also hold differences in formatting. Older v1 events may lack this field. Consumers with a bundled, closed schema should update it before reading new events.
+- `amount_raw` is the decoded numeric token, excluding currency and surrounding labels. Keep its punctuation, spacing and fractional precision. For matching MIME alternatives, keep the first alternative's spelling. Conflicting values require review; layouts comparing the entire receipt as private evidence may also hold differences in formatting.
 - Inputs may have no grouping or use consistent three-digit groups separated by commas, periods, single spaces, non-breaking spaces (U+00A0) or narrow non-breaking spaces (U+202F). A fraction uses a distinct comma or period followed by one or two digits. `1,234.56`, `1.234,56` and `1 234,56` all mean `1234.56`. With just one punctuation mark and three trailing digits, accept grouping only if the template establishes that convention; otherwise require review. Malformed groups, unsupported precision, zero and conflicting evidence are not purchases.
 
-## BAC Credomatic — card purchases (offline preview)
+## BAC Credomatic — card purchases
 
-The initial parser targets the Spanish `Notificación de Transacción` layout. A header claiming one of the configured BAC senders selects the template; it **does not** authenticate the sender. The offline output is never suitable for unattended financial actions.
+The parser targets the Spanish `Notificación de Transacción` layout. A header claiming one of the configured BAC senders selects the template; it **does not** authenticate the sender. The offline output is never suitable for unattended financial actions.
 
 Coverage is based on synthetic MIME, not an audit of a customer's mailbox. `bac.card.v1` adapts [Movo's parser](https://github.com/jbrown230/Movo/blob/4352efcd7063722c6ae268f5d2318bd62d28ec61/web/src/domain/emailParser/templates/bacCard.js). Important differences:
 
@@ -39,16 +39,15 @@ Coverage is based on synthetic MIME, not an audit of a customer's mailbox. `bac.
 
 ## Transfer details
 
-Since 0.1.1, parsed transfers can include `source`, `destination` and `concept`.
-These are optional so older v1 events remain valid. A `holder` is an explicit
-`Titular`; `name` is a named sender or recipient, not a claim of ownership.
-Greetings are not account labels. A party’s `account_last4` is a string.
-The top-level `account_last4` still describes the credited destination or
-debited source; `counterparty_account_last4` is the other suffix when present.
-Phone numbers are not account numbers. The parser omits free-text details
-longer than 200 characters or containing 13 or more digits. Treat all other text as sensitive,
-untrusted data. Do not log payloads. Update strict consumers with `schema --watch`
-before upgrading the publisher. Existing events are not recomputed.
+Transfer details depend on the notice. A `holder` is an explicit `Titular`;
+`name` identifies a sender or recipient, not necessarily an account owner.
+Greetings are not account labels.
+
+When present, `account_last4` identifies the credited `destination` or debited
+`source`. `counterparty_account_last4` identifies the other account. Suffixes
+are four-digit strings. Phone numbers are not account numbers. The parser omits
+names, holders and `concept` values longer than 200 characters or containing
+13 or more digits. Treat all free text as sensitive and untrusted. Do not log payloads.
 
 ## BAC Credomatic — transfers
 
@@ -129,7 +128,7 @@ The starting point was [Movo’s fictional examples](https://github.com/jbrown23
 
 ## Not supported yet
 
-Other issuers, other transfer formats, generic account movements, PDF vouchers, statements and forwarded messages are outside this preview. Do not interpret a missing event as proof that no transaction took place.
+Other issuers, other transfer formats, generic account movements, PDF vouchers, statements and forwarded messages are not supported. Do not interpret a missing event as proof that no transaction took place.
 
 ## Non-posting notices and receipts
 

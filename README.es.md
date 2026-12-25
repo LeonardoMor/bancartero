@@ -52,9 +52,7 @@ El [evento de ejemplo](examples/purchase.json) simula lo que entrega el monitor 
 - Archivos JSON: `docker compose up -d run`
 - [Webhooks firmados](docs/webhooks.es.md): `docker compose up -d run-webhook`
 
-Un proceso ejecuta dos hilos. El [monitor](docs/watch.es.md) guarda juntos en SQLite los eventos y la última posición del buzón. El [publicador](docs/delivery.es.md) reintenta las entregas de forma independiente y, por defecto, borra el contenido de los eventos confirmados. La primera vez, el servicio inicializa la base de datos y empieza a partir del último correo existente. No hace falta un escaneo previo.
-
-**Si actualizas desde 0.1.x:** detén los dos contenedores anteriores antes de iniciar el servicio combinado. Conserva el directorio de estado y el destino. El servicio combinado tiene acceso tanto a Gmail como al destino. Si necesitas [aislar las credenciales](docs/docker.es.md#optional-two-container-setup), puedes usar los servicios por separado con una base de datos ya inicializada. `watch` por sí solo no entrega eventos.
+Al iniciar por primera vez, Bancartero omite los correos existentes. El [monitor](docs/watch.es.md) guarda juntos en SQLite los eventos nuevos y la última posición del buzón. El [publicador](docs/delivery.es.md) reintenta las entregas de forma independiente y, por defecto, borra el contenido de los eventos confirmados. Para que el publicador no tenga acceso a las credenciales de Gmail, [usa contenedores separados](docs/docker.es.md#optional-two-container-setup).
 
 **Sin conexión basta con un contenedor temporal.** `parse` lee un correo de la entrada estándar sin conectarse a Gmail ni autenticar al remitente. Para listar los bancos compatibles sin iniciar el monitor ni el publicador:
 
@@ -76,7 +74,7 @@ docker run --rm -i --network none --read-only bancartero:test parse < tests/fixt
 
 El resultado es un evento `parsed` de `Example Market` por `12450.00` CRC. Cada línea es un [evento JSON v1](schema/event-v1.json). Los mismos bytes de entrada y la misma posición de fila generan el mismo ID. Dos correos sobre una misma compra pueden tener IDs distintos. No los uses como prueba de que hubo dos transacciones.
 
-Los [detalles de una transferencia](docs/formats.es.md#transfer-details) pueden incluir nombres, terminaciones de cuentas y conceptos de texto libre. Trátalos como datos sensibles y no confiables. Si actualizas desde una versión anterior a la 0.1.1 y tu receptor valida el esquema estrictamente, actualízalo con `schema --watch` antes de enviar eventos.
+Los [detalles de una transferencia](docs/formats.es.md#transfer-details) pueden incluir nombres, terminaciones de cuentas y conceptos de texto libre. Trátalos como datos sensibles y no confiables.
 
 - `parsed`: se extrajeron los datos de la transacción. **No confirma que el banco la haya liquidado.** Para cálculos usa `amount` (decimal positivo en caracteres ASCII, con punto, dos decimales y sin separador de miles). `amount_raw` conserva el [formato numérico original](docs/formats.es.md#monetary-fields). Los eventos sin conexión llevan `trust: unverified`; no los uses para registrar movimientos automáticamente.
 - `needs_review`: formato desconocido, datos contradictorios o información incompleta. Para eventos del monitor, [localiza el correo original en Gmail](docs/watch.es.md#matching-a-gmail-message-to-a-watcher-event) por el ID completo del evento, no por el asunto ni por la hora. La dirección de una transferencia se refiere a la cuenta indicada, no al titular del buzón.

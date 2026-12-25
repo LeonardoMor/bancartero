@@ -50,6 +50,9 @@ bancartero schema --watch             # JSON Schema for delivered events
 Keep output private. Offline events are `unverified`, even when `status` is `parsed`.
 Exit `0` means processed, `1` means failure and `2` means invalid arguments.
 
+Use `schema --watch` for files and webhooks. It rejects `unverified` events
+unless their status is `needs_review`.
+
 ## Gmail and delivery
 
 Complete [Compose setup](docker.md#optional-services) first. The wrapper uses

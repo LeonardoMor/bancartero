@@ -17,6 +17,7 @@ ROW = {
     "status": "parsed",
     "currency": "CRC",
     "amount": "12450.00",
+    "amount_raw": "12,450.00",
     "merchant": "Example Market",
     "instrument_last4": "0000",
     "reference": "00012345",
@@ -71,6 +72,7 @@ def test_popular_mobile_requires_crc() -> None:
         "status": "parsed",
         "currency": "CRC",
         "amount": "125.00",
+        "amount_raw": "125",
         "reference": "0" * 25,
         "local_time": "2026-01-15T10:30:15",
     }
@@ -106,6 +108,7 @@ def test_envelope_and_contract() -> None:
     validator = Draft202012Validator(schema)
     validator.validate(event)
     validator.validate(event | {"amount_raw": "12 450,00"})
+    assert not validator.is_valid({k: v for k, v in event.items() if k != "amount_raw"})
     for bad in (
         {"amount_raw": "12  450"},
         {"amount_raw": "1 234\xa0567"},

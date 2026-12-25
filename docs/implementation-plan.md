@@ -15,26 +15,7 @@ Convert Costa Rican banking emails into portable, validated events. The same Pyt
 - Distinguish `parsed`, `needs_review` and `ignored`. Require a stable event ID, schema version, template identity, trust state and outcome. Review events explain missing evidence with machine-readable codes. Only parsed events with verified mail provenance are candidates for automation. Offline data is unverified by default. A verified decline is ignored, not recorded as spending. An unknown transactional template goes to review, not silent discard.
 - Store only necessary normalized data; never full card numbers, raw MIME or credentials. Treat all email fields as data, never as instructions. No email replies, link fetching, remote images, attachment execution or payload logging.
 
-Illustrative offline record (synthetic, not a support claim):
-
-```json
-{
-  "schema_version": 1,
-  "event_id": "synthetic-001",
-  "template": "bac.card.v1",
-  "trust": "unverified",
-  "status": "parsed",
-  "bank": "BAC",
-  "kind": "card_purchase",
-  "direction": "debit",
-  "amount": "12450.00",
-  "currency": "CRC",
-  "occurred_at": "2026-10-14T17:22:00-06:00",
-  "instrument_last4": "0000",
-  "merchant": "Example Market",
-  "reference": "EXAMPLE-123"
-}
-```
+See the [offline example](../README.md#what-bancartero-returns) for the complete event generated from a synthetic notice.
 
 ## Delivery milestones
 
@@ -84,7 +65,7 @@ Work in order. For every behavior, commit the smallest reproducible failing test
 ### M5 — Docker-only release
 
 - [x] Finalize `Dockerfile`, `.dockerignore`, `compose.yaml`, `.github/workflows/ci.yml` and `.github/workflows/release.yml`. Use an explicit build allowlist, pinned dependencies, non-root runtime, read-only configuration, mounted secrets, persistent state and no published ports. Keep CI test permissions read-only. Never provide real mail, secrets or budget access to tests.
-- [x] Configure [image checks](docker.md) to build the same reviewed commit for `linux/amd64` and `linux/arm64`. Gate each architecture on smoke tests. Compare fixture output and notices. Document rollback by digest and state backup before migrations.
+- [x] Configure [image checks](docker.md) for `linux/amd64` and `linux/arm64`. Test both architectures against the same checkout, fixtures and notices. Document state backup and recovery.
 - [x] Add [developer replay checks](replay.md) and require application-layer inspection, SIGINT shutdown and restart with retained state in both architecture jobs. Verify those jobs for the exact candidate before release.
 - [ ] Release gate (manual dispatch after owner review). Run the checks below, audit Git history and image contents for sensitive data, and review the format matrix and limitations. Require explicit approval before making either repository or package public. Only approved version tags may push to `ghcr.io/leonardomor/bancartero`; verify the published manifest, digest, visibility and a clean pull. No other registry or distribution artifacts.
 
