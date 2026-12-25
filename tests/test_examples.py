@@ -8,9 +8,10 @@ import pytest
 from bancartero.parser import parse
 
 
-def test_readme_matches_offline_parser() -> None:
+@pytest.mark.parametrize("filename", ["README.md", "README.es.md"])
+def test_readme_matches_offline_parser(filename: str) -> None:
     message = Path("tests/fixtures/bac/purchase.mime").read_bytes()
-    readme = Path("README.md").read_text()
+    readme = Path(filename).read_text()
     assert "![" in readme and "(docs/gmail.png)" in readme
     assert Path("docs/gmail.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
     assert [json.loads(readme.split("```json\n", 1)[1].split("```", 1)[0])] == parse(message)

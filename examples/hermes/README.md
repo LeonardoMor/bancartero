@@ -1,5 +1,7 @@
 # Send a purchase notification with Hermes
 
+**English** · [Español](README.es.md)
+
 [notify.py](notify.py) maps Example Market to Groceries. Unknown merchants get
 **Needs review**. Preview the [sample](../purchase.json) from the repository root:
 

@@ -1,5 +1,7 @@
 # Preview a YNAB transaction
 
+**English** · [Español](README.es.md)
+
 [preview.py](preview.py) maps the fictional BAC card ending in `0000` to a demo
 CRC account. It prints JSON without contacting YNAB. Run from the repository root:
 

@@ -1,5 +1,7 @@
 # Verify a signed webhook
 
+**English** · [Español](README.es.md)
+
 [receive.py](receive.py) checks the signature over the **original bytes**, including
 the final newline. Only then does it validate the JSON and match `Idempotency-Key`
 to `event_id`.

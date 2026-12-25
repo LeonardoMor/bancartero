@@ -1,5 +1,7 @@
 # Check a Bancartero inbox with Hermes
 
+**English** · [Español](inbox.es.md)
+
 Start with [dry_run.py](dry_run.py). It counts files by watcher status, never
 removes them and has no financial API or model calls. Repeated runs count the
 same files. The optional [skill](../../skills/bancartero/SKILL.md) guides an

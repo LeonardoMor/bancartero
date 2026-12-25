@@ -1,5 +1,7 @@
 # Add a bank parser
 
+**English** · [Español](README.es.md)
+
 [Register the bank](__init__.py) once, then give each email layout its own parser:
 
 - [Purchase](purchase.py): `Purchase 2026-01-01T12:00-06:00 Market ****1234 USD 12.34`

@@ -1,5 +1,7 @@
 # Bancartero CLI
 
+**English** · [Español](cli.es.md)
+
 Bancartero runs in Docker. You don't need Python or a Gmail account to try it.
 From the repository root, [pull the image or build this checkout](docker.md), then run:
 

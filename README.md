@@ -1,5 +1,7 @@
 # Bancartero
 
+**English** · [Español](README.es.md)
+
 Turn Costa Rican bank notification emails into structured transaction events, without giving an automation tool your mailbox or bank login.
 
 Bancartero runs in Docker. It delivers JSON files or signed webhooks. It never books transactions or requires an AI model.

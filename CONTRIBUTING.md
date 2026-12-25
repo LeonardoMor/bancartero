@@ -1,5 +1,7 @@
 # Add a bank or notice format
 
+**English** · [Español](CONTRIBUTING.es.md)
+
 Start with [the fictional bank](examples/demo/). It has two notices from the same sender so you can see how to distinguish formats without editing the CLI. The example lives outside the runtime package and is not shipped in the image.
 
 **Never send real mail, screenshots, headers, identifiers or credentials**, even in a private issue. Reconstruct the layout with invented values. Use `.invalid` for fictional addresses. If you are contributing on behalf of a bank, share only material you have permission to publish.
