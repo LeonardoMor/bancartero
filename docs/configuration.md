@@ -2,6 +2,8 @@
 
 [Compose](docker.md) selects services, image and mounts. The application reads no account settings from environment variables. Paths in TOML and CLI arguments are **inside** the container. Keep deployment files outside the checkout. Start with [config.example.toml](../config.example.toml). Unknown TOML keys are errors.
 
+For commands, examples and a host alias, see the [CLI guide](cli.md).
+
 ## Offline CLI
 
 - `banks`: list built-in banks and templates.

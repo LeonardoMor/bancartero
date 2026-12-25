@@ -57,16 +57,10 @@ Verify both services are running with `docker compose ps -a`. Both publisher ser
 
 ## Optional host command
 
-Pulling the image does not install host files. To opt in on a Docker-enabled Linux host:
-
-```sh
-sudo install -m 0755 scripts/bancartero /usr/local/bin/bancartero
-bancartero banks
-bancartero schema --watch
-bancartero parse < tests/fixtures/bac/purchase.mime
-```
-
-Offline commands use Docker directly with no mounts or network. `run`, `watch` and `deliver` forward container arguments via Compose. `status` counts pending file deliveries. For those commands set `BANCARTERO_COMPOSE` to the absolute path of a trusted Compose file or run from that project directory. The wrapper does not elevate privileges. Run only as an authorized Docker user. Do not run a second watcher alongside a service.
+Pulling the image does not install a host command. See the [CLI guide](cli.md)
+for a per-user install or alias. For a system-wide install from a trusted
+checkout, use `sudo install -m 0755 scripts/bancartero /usr/local/bin/bancartero`.
+Run the wrapper as an authorized Docker user, not with `sudo`.
 
 ## Upgrade and recovery
 

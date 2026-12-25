@@ -61,7 +61,7 @@ docker pull ghcr.io/leonardomor/bancartero:0.2.1
 docker compose run --rm -T offline banks
 ```
 
-Use the [Compose file](compose.yaml) and [setup guide](docs/docker.md). No ports are exposed; mail and delivery are opt-in. See [all settings and CLI options](docs/configuration.md), the [Hermes consumer](examples/hermes/README.md) and its reusable [skill](skills/bancartero/SKILL.md).
+Use the [Compose file](compose.yaml) and [setup guide](docs/docker.md). No ports are exposed; mail and delivery are opt-in. See the [CLI guide and host setup](docs/cli.md), [configuration reference](docs/configuration.md), the [Hermes consumer](examples/hermes/README.md) and its reusable [skill](skills/bancartero/SKILL.md).
 
 ## Try a synthetic notice
 
